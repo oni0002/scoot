@@ -7,7 +7,7 @@ use scoot_lib::commands::store::CommandStore;
 use scoot_lib::notices::{self, NoticeState, ERROR, WARNING};
 use scoot_lib::settings::domain::Settings;
 use scoot_lib::settings::store::SettingsStore;
-use scoot_lib::state::{CommandsState, SettingsState};
+use scoot_lib::state::{CommandsState, SettingsState, WindowState};
 use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -297,5 +297,61 @@ mod notices_reach_the_page {
         notices::raise(app.handle(), "hotkey", WARNING, "taken".to_string());
         notices::clear(app.handle(), "hotkey");
         assert!(held_notices(&app).is_empty());
+    }
+}
+
+mod reload_reaches_the_page {
+    use super::*;
+    use scoot_lib::lifecycle::reload;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    fn count_reload_events(app: &tauri::App<MockRuntime>) -> Arc<AtomicUsize> {
+        let sent = Arc::new(AtomicUsize::new(0));
+        let counter = sent.clone();
+        app.listen("settings-reloaded", move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        sent
+    }
+
+    /// The mock runtime reports every window as visible, so a hidden window is "no window yet"
+    #[tokio::test]
+    async fn a_hidden_window_hears_of_the_reload_when_it_is_shown() {
+        let app = app_in(&temp_dir());
+        app.manage(WindowState::default());
+        let sent = count_reload_events(&app);
+
+        reload(app.handle()).await.unwrap();
+        assert_eq!(sent.load(Ordering::SeqCst), 0);
+        let pending = || {
+            app.state::<WindowState>()
+                .reload_unannounced
+                .load(Ordering::SeqCst)
+        };
+        assert!(pending());
+
+        WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .expect("main window");
+        scoot_lib::window::show_main_window(app.handle());
+        assert_eq!(sent.load(Ordering::SeqCst), 1);
+        assert!(!pending());
+
+        scoot_lib::window::show_main_window(app.handle());
+        assert_eq!(sent.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_visible_window_hears_of_it_at_once() {
+        let app = app_in(&temp_dir());
+        app.manage(WindowState::default());
+        WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .expect("main window");
+        let sent = count_reload_events(&app);
+
+        reload(app.handle()).await.unwrap();
+        assert_eq!(sent.load(Ordering::SeqCst), 1);
     }
 }

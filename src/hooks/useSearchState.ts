@@ -36,7 +36,9 @@ export const useSearchState = (
         const byAlias = new Map<string, Command[]>();
         for (const cmd of commands) {
             for (const alias of cmd.scopes ?? []) {
-                byAlias.set(alias, [...(byAlias.get(alias) ?? []), cmd]);
+                const list = byAlias.get(alias);
+                if (list) list.push(cmd);
+                else byAlias.set(alias, [cmd]);
             }
         }
         return new Map<string, SearchIndex>(

@@ -28,8 +28,6 @@ pub async fn quit_app(app_handle: tauri::AppHandle) -> Result<(), crate::error::
 pub async fn reload<R: Runtime>(
     app_handle: &tauri::AppHandle<R>,
 ) -> Result<(), crate::error::AppError> {
-    use tauri::Emitter;
-
     let Some(settings_state) = app_handle.try_state::<SettingsState>() else {
         return Err(crate::error::AppError::System(
             "Failed to get SettingsState".to_string(),
@@ -76,13 +74,24 @@ pub async fn reload<R: Runtime>(
         ));
     }
 
-    if let Err(e) = app_handle.emit("settings-reloaded", ()) {
-        log::error!("Failed to emit settings-reloaded: {}", e);
-    } else {
-        log::info!("Reloaded settings and commands");
+    if crate::window::is_main_window_visible(app_handle) {
+        announce_reload(app_handle);
+    } else if let Some(state) = app_handle.try_state::<crate::state::WindowState>() {
+        state
+            .reload_unannounced
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    log::info!("Reloaded settings and commands");
 
     settings_error.map_or(Ok(()), Err)
+}
+
+/// Tell the page to fetch the settings and commands again
+pub fn announce_reload<R: Runtime>(app_handle: &tauri::AppHandle<R>) {
+    use tauri::Emitter;
+    if let Err(e) = app_handle.emit("settings-reloaded", ()) {
+        log::error!("Failed to emit settings-reloaded: {}", e);
+    }
 }
 
 /// Open log (or log directory)

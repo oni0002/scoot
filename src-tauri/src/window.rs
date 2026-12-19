@@ -7,6 +7,14 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.center();
         let _ = window.show();
         let _ = window.set_focus();
+        if let Some(state) = app.try_state::<WindowState>() {
+            if state
+                .reload_unannounced
+                .swap(false, std::sync::atomic::Ordering::SeqCst)
+            {
+                crate::lifecycle::announce_reload(app);
+            }
+        }
         let _ = window.emit("window-shown", ());
 
         if let Some(state) = app.try_state::<WindowState>() {

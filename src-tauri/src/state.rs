@@ -4,7 +4,7 @@ use crate::commands::usage::UsageTracker;
 use crate::settings::domain::Settings;
 use crate::settings::store::SettingsStore;
 use crate::watcher::FileWatcher;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -55,6 +55,9 @@ pub struct WindowState {
     pub last_tray_click: Mutex<Option<Instant>>,
     /// How many dialogs or screens hold the window open; it hides itself only at zero
     pub prevent_hide: AtomicUsize,
+    /// A reload finished while the window was hidden. The page is told when the window is shown, so
+    /// a timer's reload does not make a hidden page fetch and index every command.
+    pub reload_unannounced: AtomicBool,
 }
 
 impl CommandsState {
