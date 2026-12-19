@@ -43,7 +43,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 }) => {
     return (
         <div className="shrink-0 mb-4 relative">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
                 <label className="input input-sm flex items-center gap-2 flex-1 focus-within:outline-none focus-within:[--input-color:color-mix(in_oklab,var(--color-base-content)_20%,#0000)]">
                     {argumentMode ? <LuChevronRight /> : scoped ? <LuFolderSearch /> : <LuSearch />}
                     <input
@@ -104,7 +104,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                         aria-haspopup="menu"
                         className="btn btn-ghost btn-sm btn-square p-2"
                     >
-                        <LuEllipsisVertical />
+                        <LuEllipsisVertical size={18} />
                     </div>
                     <ul
                         role="menu"

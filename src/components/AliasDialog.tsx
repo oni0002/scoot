@@ -40,7 +40,7 @@ const AliasDialogBody: React.FC<Required<AliasDialogProps>> = ({ command, onSubm
                 <h3 id={titleId} className="mb-2">
                     Alias
                 </h3>
-                <label htmlFor="alias-dialog-input" className="block px-1 py-2 text-sm truncate">
+                <label htmlFor="alias-dialog-input" className="block pb-1 text-sm truncate">
                     A short name for <span className="font-semibold">{command.name}</span>
                 </label>
                 <input
@@ -58,11 +58,11 @@ const AliasDialogBody: React.FC<Required<AliasDialogProps>> = ({ command, onSubm
                     className={`input input-sm w-full ${error ? 'input-error' : ''}`}
                 />
                 {error ? (
-                    <p role="alert" className="px-1 py-2 text-xs text-error">
+                    <p role="alert" className="pt-1 text-xs text-error">
                         {error}
                     </p>
                 ) : (
-                    <p className="px-1 py-2 text-xs text-muted">Search for it by this name</p>
+                    <p className="pt-1 text-xs text-muted">Search for it by this name</p>
                 )}
 
                 <div className="modal-action">

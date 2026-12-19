@@ -106,7 +106,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onRem
                     aria-label="Dismiss"
                     onClick={handleRemove}
                 >
-                    <LuX />
+                    <LuX size={14} />
                 </button>
             )}
             {notification.action && (

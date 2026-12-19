@@ -28,6 +28,8 @@ A simple, fast, and keyboard-centric command launcher for Windows.
 | `Enter`                                  | Execute the selected command                                  |
 | `↑`/`↓`, `Tab`/`Shift+Tab`, `Ctrl+N`/`P` | Navigate search results                                       |
 | `Ctrl+C`                                 | Copy selected command to clipboard (when no text is selected) |
+| `Ctrl+O`                                 | Show the selected file or folder in Explorer                  |
+| `Ctrl+E`                                 | Edit the selected command                                     |
 
 ## Settings
 
@@ -72,33 +74,22 @@ Relative file paths in a Markdown file are taken from the folder that file is in
 
 **Files and Folders**
 
-| Setting        | Description                                                       | Default                  |
-| -------------- | ----------------------------------------------------------------- | ------------------------ |
-| Enabled        | List files and folders under the directories in the table         | `false`                  |
-| Directories    | A table with one row per folder; each row sets the columns below  | (none)                   |
-| Excluded names | File and folder names skipped with everything inside, in any case | `node_modules`, `target` |
+| Setting        | Description                                                                                | Default                  |
+| -------------- | ------------------------------------------------------------------------------------------ | ------------------------ |
+| Enabled        | List files and folders under the directories below                                         | `false`                  |
+| Directories    | The folders to scan. Each has an optional alias; without one, the folder name is the alias | (none)                   |
+| Depth          | Folder levels to scan below each directory, 1 to 10 (1 is its direct contents)             | `3`                      |
+| Extensions     | File types to list, without the dot. `*` lists every file; an empty list lists no files    | `*`                      |
+| Folders        | List folders as well as files                                                              | on                       |
+| Excluded names | File and folder names skipped with everything inside, in any case                          | `node_modules`, `target` |
 
-Each row of the Directories table has its own settings. Press Add path to add a row; it starts with the defaults and opens for editing. Type the path, or press the folder icon next to it to choose a folder. Press the pencil on any row to change its path, depth, extensions or folders, and the check to finish. A row with no path is dropped.
+Press Add path, then type the path or press the folder icon to choose a folder. `~` and `%VARIABLES%` are expanded. Depth, Extensions, Folders and Excluded names apply to every directory.
 
-| Column     | Description                                                                             | Default |
-| ---------- | --------------------------------------------------------------------------------------- | ------- |
-| Path       | The folder to scan. `~` and `%VARIABLES%` are expanded                                  |         |
-| Depth      | Folder levels to scan below it, 1 to 10 (1 is its direct contents)                      | `3`     |
-| Extensions | File types to list, without the dot. `*` lists every file; an empty list lists no files | (empty) |
-| Folders    | List folders as well as files                                                           | on      |
-| Alias      | A short name for this folder. Type `<alias> <keyword>` to search only this folder       | (none)  |
-| In search  | Also list this folder in the normal search. Off keeps it to the alias; needs an alias   | on      |
+The normal search shows at most 3 files or folders from these folders, in their usual rank, so thousands of files do not crowd out your commands. To search one folder fully, pick its `Search in <folder>` row, or type its alias and a space. Every folder has such a row; without an alias, its name is the alias (lowercase letters and digits only, so `My Docs` becomes `mydocs`). For example, with `~\Projects` aliased `pj`, typing `pj report` searches only under Projects.
 
-For example, these two rows open any project folder by name and find notes and PDFs under Documents. Typing `pj report` searches only under Projects, and Documents stays out of the normal search, so its files do not crowd out your commands:
+Selecting a `Search in <folder>` row with Enter starts searching that folder, like an alias with arguments. Typing the alias and a space with no keyword lists the first entries of that folder. If one of your commands already has the same alias, your command is the one shown and the folder gets no row (the search by `<alias> <keyword>` still works unless the command takes arguments). When two directories overlap, a path either row lists appears once, and it can be searched through each row's alias. A file or folder you already added as a File command is not listed again; your command is the one shown.
 
-| Path          | Depth | Extensions | Folders | Alias | In search |
-| ------------- | ----- | ---------- | ------- | ----- | --------- |
-| `~\Projects`  | `2`   | (empty)    | on      | `pj`  | on        |
-| `~\Documents` | `4`   | `md, pdf`  | off     | `doc` | off       |
-
-A folder alias is a name of its own. Typing it shows a `Search in <folder>` row; press Enter on it to start searching that folder, like an alias with arguments. Typing the alias and a space with no keyword lists the first entries of that folder. If one of your commands already has the same alias, your command is the one shown and the folder gets no row (the search by `<alias> <keyword>` still works unless the command takes arguments). When two rows overlap, a path either row lists appears once, and it can be searched through each row's alias; it stays in the normal search if any row listing it has In search on. A file or folder you already added as a File command is not listed again; your command is the one shown.
-
-Scoot lists at most 5000 files and folders across all directories, shallowest first. If there are more, it stops there and shows a notice: lower Depth, add Excluded names, or narrow Extensions. Symbolic links and junctions are not followed, and hidden and system files are skipped, as is anything whose name starts with a dot (`.git`, `.env`). The folders are not watched: new files show up at the next reload (the Reload Interval, or the `Reload` command). This is not a search of the whole disk.
+Scoot lists at most 10000 files and folders across all directories, shallowest first. If there are more, it stops there and says so in the Files and Folders settings: lower Depth, add Excluded names, or narrow Extensions. Symbolic links and junctions are not followed, and hidden and system files are skipped, as is anything whose name starts with a dot (`.git`, `.env`). The folders are not watched: new files show up at the next reload (the Reload Interval, or the `Reload` command). This is not a search of the whole disk.
 
 The `settings.json` and `commands.json` files are stored in the same directory as the `.exe` file. So is `usage.json`, the run history that nudges frequently and recently used commands up in search results; turn it off or clear it under Settings > General.
 
@@ -118,7 +109,7 @@ You can add custom commands to expand Scoot's capabilities.
     - **Command**: The target path, URL, or shell command to execute
     - **Alias**: A short name for the command (e.g., `g`). Optional, except for commands that take arguments. Search matches it like the name.
 
-Applications, bookmarks and other commands that Scoot finds for you can have an alias too: open the ⋮ menu on a result (or press `Ctrl+L`) and choose **Alias**. It is saved in `settings.json`.
+Applications, bookmarks and other commands that Scoot finds for you can have an alias too: open the ⋮ menu on a result and choose **Set alias**. It is saved in `settings.json`.
 
 ### Using Alias Arguments
 

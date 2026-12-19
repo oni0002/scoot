@@ -7,16 +7,13 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
 
-/// 全登録フォルダを合わせた件数の上限。設定にはしない。超えたら走査をやめて通知で絞り方を伝える
-pub const MAX_ENTRIES: usize = 5000;
-
-/// 上限で打ち切ったときの通知の出所
-pub const NOTICE_SOURCE: &str = "localPaths";
+/// 全登録フォルダを合わせた件数の上限。設定にはしない。超えたら走査をやめ、設定画面が絞り方を伝える
+pub const MAX_ENTRIES: usize = 10000;
 
 #[derive(Default)]
 pub struct Scan {
     pub commands: Vec<Command>,
-    /// Alias を持つ登録フォルダごとの入口の行。選ぶと `<alias> ` に入る。上限には数えない
+    /// 登録フォルダごとの入口の行。選ぶと `<alias> ` に入る。上限には数えない
     pub scope_entries: Vec<Command>,
     /// 上限に達して走査を途中でやめたか
     pub truncated: bool,
@@ -56,26 +53,27 @@ impl Files {
     }
 }
 
-/// 登録フォルダ1つ分の、たどる深さと一覧にするもの
-struct Rule<'a> {
-    depth: usize,
-    files: Files,
-    include_folders: bool,
-    alias: Option<&'a str>,
-    alias_only: bool,
-}
-
-impl Rule<'_> {
-    /// この規則が一覧にした `command` に、検索の入口を足す。登録フォルダが重なって複数の規則が
-    /// 同じものを一覧にしたときは、どれかが通常の検索に出すなら通常の検索にも出す
-    fn tag(&self, command: &mut Command) {
-        command.scoped_only &= self.alias_only;
-        if let Some(alias) = self.alias {
-            if !command.scopes.iter().any(|s| s == alias) {
-                command.scopes.push(alias.to_string());
-            }
+/// `command` に、それを一覧にした登録フォルダの入口を足す。登録フォルダが重なったときは、
+/// 一覧にしたフォルダぶんの入口が集まる
+fn tag(command: &mut Command, scope: Option<&str>) {
+    if let Some(scope) = scope {
+        if !command.scopes.iter().any(|s| s == scope) {
+            command.scopes.push(scope.to_string());
         }
     }
+}
+
+/// Alias を付けていない登録フォルダの入口の名前。フォルダ名の英数字を小文字にしたもの
+fn default_scope(root: &Path) -> Option<String> {
+    let name: String = root
+        .file_name()
+        .unwrap_or(root.as_os_str())
+        .to_string_lossy()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    (!name.is_empty()).then_some(name)
 }
 
 /// 登録フォルダの下のファイルとフォルダを Command にする
@@ -93,27 +91,19 @@ fn scan(settings: &LocalPathSettings, cap: usize) -> Scan {
         .iter()
         .map(|n| n.to_lowercase())
         .collect();
-    let rules: Vec<Rule> = settings
-        .entries
-        .iter()
-        .map(|e| Rule {
-            depth: e.depth,
-            files: Files::from_extensions(&e.extensions),
-            include_folders: e.include_folders,
-            alias: e.alias.as_deref(),
-            alias_only: e.alias_only,
-        })
-        .collect();
+    let files = Files::from_extensions(&settings.extensions);
 
-    let mut queue: VecDeque<(PathBuf, usize, &Rule)> = VecDeque::new();
+    // 登録フォルダごとの入口の名前。Alias の設定がなければフォルダ名から作る
+    let mut queue: VecDeque<(PathBuf, usize, Option<String>)> = VecDeque::new();
     let mut scope_entries: Vec<Command> = Vec::new();
-    for (entry, rule) in settings.entries.iter().zip(&rules) {
+    for entry in &settings.entries {
         let root = expand(&entry.path);
         if root.is_dir() {
-            if let Some(alias) = rule.alias {
-                scope_entries.push(scope_entry(alias, &root));
+            let scope = entry.alias.clone().or_else(|| default_scope(&root));
+            if let Some(scope) = &scope {
+                scope_entries.push(scope_entry(scope, &root));
             }
-            queue.push_back((root, 0, rule));
+            queue.push_back((root, 0, scope));
         } else {
             log::warn!("Local path '{}' is not a folder; skipped.", root.display());
         }
@@ -122,7 +112,7 @@ fn scan(settings: &LocalPathSettings, cap: usize) -> Scan {
     let mut commands: Vec<Command> = Vec::new();
     // パス → commands の位置
     let mut seen: HashMap<String, usize> = HashMap::new();
-    while let Some((dir, level, rule)) = queue.pop_front() {
+    while let Some((dir, level, scope)) = queue.pop_front() {
         let entries = match std::fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(e) => {
@@ -147,12 +137,12 @@ fn scan(settings: &LocalPathSettings, cap: usize) -> Scan {
             }
             let path = entry.path();
             let listed = if file_type.is_dir() {
-                if level + 1 < rule.depth {
-                    queue.push_back((path.clone(), level + 1, rule));
+                if level + 1 < settings.depth {
+                    queue.push_back((path.clone(), level + 1, scope.clone()));
                 }
-                rule.include_folders
+                settings.include_folders
             } else {
-                rule.files.includes(&path)
+                files.includes(&path)
             };
             if !listed {
                 continue;
@@ -161,7 +151,7 @@ fn scan(settings: &LocalPathSettings, cap: usize) -> Scan {
             // どの登録の規則で出ても Command は同じなので、どれか1つが一覧にすれば出る。
             // 検索の入口(Alias)は、一覧にした規則ぶんが集まる
             match seen.entry(key_of(&path)) {
-                Entry::Occupied(slot) => rule.tag(&mut commands[*slot.get()]),
+                Entry::Occupied(slot) => tag(&mut commands[*slot.get()], scope.as_deref()),
                 Entry::Vacant(slot) => {
                     if commands.len() == cap {
                         return Scan {
@@ -172,8 +162,7 @@ fn scan(settings: &LocalPathSettings, cap: usize) -> Scan {
                     }
                     slot.insert(commands.len());
                     let mut command = command_for(&path);
-                    command.scoped_only = true;
-                    rule.tag(&mut command);
+                    tag(&mut command, scope.as_deref());
                     commands.push(command);
                 }
             }
@@ -186,8 +175,8 @@ fn scan(settings: &LocalPathSettings, cap: usize) -> Scan {
     }
 }
 
-/// 登録フォルダの Alias の入口の行。名前は Alias でも探せるよう Alias を持ち、説明にフォルダを出す。
-/// 実行はしない(UI が選ばれたら `<alias> ` に入る)ので、`command` は Alias を表す印にとどめる
+/// 登録フォルダの入口の行。名前は入口の名前でも探せるよう Alias に持ち、説明にフォルダを出す。
+/// 実行はしない(UI が選ばれたら `<alias> ` に入る)ので、`command` は入口の名前を表す印にとどめる
 fn scope_entry(alias: &str, root: &Path) -> Command {
     let folder = root
         .file_name()
@@ -283,12 +272,10 @@ mod tests {
         root
     }
 
-    /// すべてのファイルとフォルダを、既定の深さで一覧にする登録
     fn entry(path: &Path) -> LocalPathEntry {
         LocalPathEntry {
             path: path.to_string_lossy().into_owned(),
-            extensions: vec!["*".to_string()],
-            ..LocalPathEntry::default()
+            alias: None,
         }
     }
 
@@ -344,11 +331,11 @@ mod tests {
     fn depth_counts_levels_below_the_registered_folder() {
         let root = tree(&["a.md", "d1/b.md", "d1/d2/c.md", "d1/d2/d3/e.md"]);
         let mut s = settings(&root);
-        s.entries[0].depth = 1;
+        s.depth = 1;
         assert_eq!(found_with(&s, &root), ["a.md", "d1"]);
-        s.entries[0].depth = 2;
+        s.depth = 2;
         assert_eq!(found_with(&s, &root), ["a.md", "d1", "d1/b.md", "d1/d2"]);
-        s.entries[0].depth = 3;
+        s.depth = 3;
         assert_eq!(
             found_with(&s, &root),
             ["a.md", "d1", "d1/b.md", "d1/d2", "d1/d2/c.md", "d1/d2/d3"]
@@ -359,13 +346,13 @@ mod tests {
     fn extensions_pick_files_case_insensitively_and_star_takes_all() {
         let root = tree(&["a.MD", "b.pdf", "c.txt", "README"]);
         let mut s = settings(&root);
-        s.entries[0].include_folders = false;
+        s.include_folders = false;
 
-        s.entries[0].extensions = vec![];
+        s.extensions = vec![];
         assert!(found_with(&s, &root).is_empty());
-        s.entries[0].extensions = vec!["md".to_string(), ".PDF".to_string()];
+        s.extensions = vec!["md".to_string(), ".PDF".to_string()];
         assert_eq!(found_with(&s, &root), ["a.MD", "b.pdf"]);
-        s.entries[0].extensions = vec!["*".to_string()];
+        s.extensions = vec!["*".to_string()];
         assert_eq!(found_with(&s, &root), ["README", "a.MD", "b.pdf", "c.txt"]);
     }
 
@@ -374,50 +361,12 @@ mod tests {
         let root = tree(&["p/notes.md", "q/"]);
         let mut s = settings(&root);
         assert_eq!(found_with(&s, &root), ["p", "p/notes.md", "q"]);
-        s.entries[0].include_folders = false;
+        s.include_folders = false;
         assert_eq!(found_with(&s, &root), ["p/notes.md"]);
         // ファイルなし・フォルダのみ
-        s.entries[0].include_folders = true;
-        s.entries[0].extensions = vec![];
+        s.include_folders = true;
+        s.extensions = vec![];
         assert_eq!(found_with(&s, &root), ["p", "q"]);
-    }
-
-    #[test]
-    fn each_entry_walks_to_its_own_depth() {
-        let root = tree(&["p/a.md", "p/d/b.md", "q/a.md", "q/d/b.md", "q/d/e/c.md"]);
-        let mut shallow = entry(&root.join("p"));
-        shallow.depth = 1;
-        let mut deeper = entry(&root.join("q"));
-        deeper.depth = 2;
-        let s = LocalPathSettings {
-            entries: vec![shallow, deeper],
-            ..settings(&root)
-        };
-        assert_eq!(
-            found_with(&s, &root),
-            ["p/a.md", "p/d", "q/a.md", "q/d", "q/d/b.md", "q/d/e"]
-        );
-    }
-
-    #[test]
-    fn each_entry_picks_its_own_files_and_folders() {
-        let root = tree(&[
-            "docs/a.md",
-            "docs/b.pdf",
-            "docs/sub/",
-            "code/a.md",
-            "code/app/",
-        ]);
-        let mut docs = entry(&root.join("docs"));
-        docs.extensions = vec!["md".to_string()];
-        docs.include_folders = false;
-        let mut code = entry(&root.join("code"));
-        code.extensions = vec![];
-        let s = LocalPathSettings {
-            entries: vec![docs, code],
-            ..settings(&root)
-        };
-        assert_eq!(found_with(&s, &root), ["code/app", "docs/a.md"]);
     }
 
     #[test]
@@ -447,25 +396,21 @@ mod tests {
     #[test]
     fn overlapping_registered_folders_list_each_path_once() {
         let root = tree(&["x/a.md", "x/b.txt", "x/y/", "c.md"]);
-        // 外側はフォルダだけ、内側は md とフォルダ。どちらかが一覧にするものが1回ずつ出る
-        let mut outer = entry(&root);
-        outer.extensions = vec![];
-        let mut inner = entry(&root.join("x"));
-        inner.extensions = vec!["md".to_string()];
-        let s = LocalPathSettings {
-            entries: vec![outer, inner],
-            ..settings(&root)
-        };
-        assert_eq!(found_with(&s, &root), ["x", "x/a.md", "x/y"]);
-        // 両方が出す x/y は上限にも1回だけ数える
-        assert!(!scan(&s, 3).truncated);
+        let mut s = settings(&root);
+        s.depth = 2;
+        s.extensions = vec!["md".to_string()];
+        s.entries.push(entry(&root.join("x")));
+        assert_eq!(found_with(&s, &root), ["c.md", "x", "x/a.md", "x/y"]);
+        // 両方が出す x/a.md と x/y は上限にも1回だけ数える
+        assert!(!scan(&s, 4).truncated);
+        assert!(scan(&s, 3).truncated);
     }
 
     #[test]
     fn the_cap_stops_the_walk_and_says_so() {
         let root = tree(&["a.md", "b.md", "c.md"]);
         let mut s = settings(&root);
-        s.entries[0].include_folders = false;
+        s.include_folders = false;
 
         let full = scan(&s, 3);
         assert_eq!(full.commands.len(), 3);
@@ -488,21 +433,18 @@ mod tests {
             "b/d/deep4.md",
         ]);
         let mut s = settings(&root);
-        s.entries[0].include_folders = false;
+        s.include_folders = false;
         let scan = scan(&s, 2);
         assert!(scan.truncated);
         assert_eq!(found(&scan, &root), ["a/a1.md", "b/b1.md"]);
     }
 
     #[test]
-    fn entries_with_their_own_rules_share_one_cap() {
-        let first = tree(&["a.md", "b.md", "skip.txt"]);
+    fn registered_folders_share_one_cap() {
+        let first = tree(&["a.md", "b.md"]);
         let second = tree(&["c.txt", "d/"]);
-        let mut md_only = entry(&first);
-        md_only.extensions = vec!["md".to_string()];
-        md_only.include_folders = false;
         let mut s = settings(&second);
-        s.entries.insert(0, md_only);
+        s.entries.insert(0, entry(&first));
         assert_eq!(scan(&s, MAX_ENTRIES).commands.len(), 4);
         assert!(!scan(&s, 4).truncated);
         assert!(scan(&s, 3).truncated);
@@ -516,8 +458,8 @@ mod tests {
         assert_eq!(found_with(&s, &root), ["a.md"]);
     }
 
-    /// 見つかったものの(登録フォルダからの相対パス, scopes, scoped_only)。順不同なので並べる
-    fn tagged(scan: &Scan, root: &Path) -> Vec<(String, Vec<String>, bool)> {
+    /// 見つかったものの(登録フォルダからの相対パス, scopes)。順不同なので並べる
+    fn tagged(scan: &Scan, root: &Path) -> Vec<(String, Vec<String>)> {
         let mut tagged: Vec<_> = scan
             .commands
             .iter()
@@ -526,7 +468,6 @@ mod tests {
                 (
                     relative.to_string_lossy().replace('\\', "/"),
                     c.scopes.clone(),
-                    c.scoped_only,
                 )
             })
             .collect();
@@ -535,76 +476,34 @@ mod tests {
     }
 
     #[test]
-    fn an_alias_tags_what_its_folder_lists_and_alias_only_keeps_it_out_of_search() {
+    fn an_alias_tags_what_its_folder_lists_and_overlapping_folders_both_tag() {
         let root = tree(&["p/a.md", "q/b.md"]);
         let mut p = entry(&root.join("p"));
         p.alias = Some("pj".to_string());
-        p.alias_only = true;
         let mut q = entry(&root.join("q"));
         q.alias = Some("nt".to_string());
-        let s = LocalPathSettings {
-            entries: vec![p, q, entry(&root)],
-            ..settings(&root)
-        };
-        // 外側(Alias なし・通常の検索に出す)が p と q の中身も一覧にするので、重なった分は通常の検索にも出る
-        let scan = scan(&s, MAX_ENTRIES);
-        let tags = tagged(&scan, &root);
-        let pick = |name: &str| tags.iter().find(|t| t.0 == name).unwrap();
-        assert_eq!(
-            pick("p/a.md"),
-            &("p/a.md".into(), vec!["pj".to_string()], false)
-        );
-        assert_eq!(
-            pick("q/b.md"),
-            &("q/b.md".into(), vec!["nt".to_string()], false)
-        );
-    }
-
-    #[test]
-    fn alias_only_hides_an_entry_only_when_every_folder_listing_it_is_alias_only() {
-        let root = tree(&["p/a.md"]);
-        let mut inner = entry(&root.join("p"));
-        inner.alias = Some("pj".to_string());
-        inner.alias_only = true;
         let mut outer = entry(&root);
         outer.alias = Some("all".to_string());
-        outer.alias_only = true;
-        let both_only = LocalPathSettings {
-            entries: vec![inner.clone(), outer.clone()],
+        let s = LocalPathSettings {
+            entries: vec![p, q, outer],
             ..settings(&root)
         };
-        let scan_only = scan(&both_only, MAX_ENTRIES);
-        let a = tagged(&scan_only, &root)
-            .into_iter()
-            .find(|t| t.0 == "p/a.md")
-            .unwrap();
-        // 重なった2つの登録の Alias がどちらも入口になる
-        assert_eq!(a.1, ["pj", "all"]);
-        assert!(a.2);
-
-        outer.alias_only = false;
-        let one_open = LocalPathSettings {
-            entries: vec![inner, outer],
-            ..settings(&root)
-        };
-        let scan_open = scan(&one_open, MAX_ENTRIES);
-        let a = tagged(&scan_open, &root)
-            .into_iter()
-            .find(|t| t.0 == "p/a.md")
-            .unwrap();
-        assert!(!a.2);
+        let scan = scan(&s, MAX_ENTRIES);
+        let tags = tagged(&scan, &root);
+        let pick = |name: &str| tags.iter().find(|t| t.0 == name).unwrap().1.clone();
+        // 重なった登録の入口は、どちらも付く
+        assert_eq!(pick("p/a.md"), ["pj", "all"]);
+        assert_eq!(pick("q/b.md"), ["nt", "all"]);
     }
 
     #[test]
-    fn a_folder_with_an_alias_gets_an_entry_row_outside_the_cap() {
+    fn every_folder_gets_an_entry_row_outside_the_cap() {
         let root = tree(&["a.md", "b.md"]);
         let mut with = entry(&root);
         with.alias = Some("pj".to_string());
-        with.include_folders = false;
-        let mut without = entry(&root.join("missing"));
-        without.alias = Some("gone".to_string());
         let s = LocalPathSettings {
-            entries: vec![with, without],
+            entries: vec![with, entry(&root.join("missing"))],
+            include_folders: false,
             ..settings(&root)
         };
         // 上限ちょうどまで一覧にしても、入口の行は上限を使わない。存在しないフォルダには出ない
@@ -625,10 +524,22 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_without_an_alias_lists_into_search_as_before() {
-        let root = tree(&["a.md"]);
-        let scan = scan(&settings(&root), MAX_ENTRIES);
-        assert_eq!(tagged(&scan, &root), [("a.md".to_string(), vec![], false)]);
+    fn a_folder_without_an_alias_is_entered_by_its_name() {
+        let root = tree(&["My Docs-1/a.md"]);
+        let scan = scan(
+            &LocalPathSettings {
+                entries: vec![entry(&root.join("My Docs-1"))],
+                ..settings(&root)
+            },
+            MAX_ENTRIES,
+        );
+        assert_eq!(
+            tagged(&scan, &root.join("My Docs-1")),
+            [("a.md".to_string(), vec!["mydocs1".to_string()])]
+        );
+        assert_eq!(scan.scope_entries[0].alias.as_deref(), Some("mydocs1"));
+        // 名前から英数字が取れない(ドライブのルートなど)なら入口を作らない
+        assert_eq!(default_scope(Path::new("--")), None);
     }
 
     #[cfg(windows)]

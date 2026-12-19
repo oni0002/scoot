@@ -46,6 +46,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCAL_SOURCE_PENALTY = 0.02;
 const LOCAL_SOURCE = 'local';
 
+// 登録フォルダの下のファイルは最大10000件あり、通常の検索に何件でも出すと、それだけで結果を埋める。
+// 順位は変えずに件数だけ絞り、全件は「Search in <フォルダ名>」の入口から探す。入口の行は数えない
+export const LOCAL_RESULT_LIMIT = 3;
+const isLocalFile = (command: Command) =>
+    command.source === LOCAL_SOURCE && command.category === 'file';
+
 /** Frecency: each run counts, but runs fade with the time since the last one. */
 export function usageBoost(usage: Usage | undefined, now: number): number {
     if (!usage) return 0;
@@ -76,6 +82,7 @@ export function fuseSearch(
     maxResults: number,
     usage: UsageMap = {},
     now: number = Date.now(),
+    localLimit: number = Infinity,
 ): SearchResult[] {
     if (!query.trim()) {
         return commands.slice(0, maxResults).map((command) => ({ command, score: 0, matches: [] }));
@@ -103,6 +110,7 @@ export function fuseSearch(
             matches: [{ indices: hit.indices, key: 'name' }],
         });
     }
+    let localCount = 0;
     return [...ranked.values()]
         .map((r) => ({
             r,
@@ -112,6 +120,7 @@ export function fuseSearch(
                 (r.command.source === LOCAL_SOURCE ? LOCAL_SOURCE_PENALTY : 0),
         }))
         .sort((a, b) => a.rank - b.rank)
+        .filter(({ r }) => !isLocalFile(r.command) || ++localCount <= localLimit)
         .slice(0, maxResults)
         .map(({ r }) => r);
 }
@@ -132,8 +141,9 @@ export function searchIndex(
     maxResults: number,
     usage: UsageMap = {},
     now: number = Date.now(),
+    localLimit: number = Infinity,
 ): SearchResult[] {
-    return fuseSearch(index.fuse, query, index.commands, maxResults, usage, now);
+    return fuseSearch(index.fuse, query, index.commands, maxResults, usage, now, localLimit);
 }
 
 // A word-start match scores like a good Fuse match, tighter (fewer words) first. It stays below
@@ -148,6 +158,8 @@ const URL_PATTERN = /^(https?:\/\/|ftp:\/\/|mailto:)/i;
 const UNC_PATH_PATTERN = /^\\\\/i;
 const WIN_ABS_PATH_PATTERN = /^[A-Za-z]:\\/i;
 const UNIX_ABS_PATH_PATTERN = /^(\/|~[/\\])/;
+// 展開は Rust 側の expand_env_vars。URL は必ずスキームで始まるので、先頭の %VAR% を URL のエンコードと取り違えない
+const ENV_PATH_PATTERN = /^%[A-Za-z_][\w()]*%([/\\]|$)/;
 
 export function detectDirectOpen(query: string): Command | null {
     const trimmed = query.trim();
@@ -156,7 +168,8 @@ export function detectDirectOpen(query: string): Command | null {
     const isPath =
         WIN_ABS_PATH_PATTERN.test(trimmed) ||
         UNC_PATH_PATTERN.test(trimmed) ||
-        UNIX_ABS_PATH_PATTERN.test(trimmed);
+        UNIX_ABS_PATH_PATTERN.test(trimmed) ||
+        ENV_PATH_PATTERN.test(trimmed);
     if (!isUrl && !isPath) return null;
     return {
         id: DIRECT_OPEN_ID,

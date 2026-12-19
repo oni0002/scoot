@@ -78,17 +78,16 @@ describe('useSearchState', () => {
     });
 
     describe('a folder alias (Local Path)', () => {
-        const local = (name: string, scopes: string[], scopedOnly = false): Command => ({
+        const local = (name: string, scopes: string[]): Command => ({
             ...makeCmd(name),
             source: 'local',
             category: 'file',
             scopes,
-            scopedOnly,
         });
         const commands = [
             local('report.md', ['pj']),
-            local('report-draft.md', ['pj'], true),
-            local('report.pdf', ['doc'], true),
+            local('report-draft.md', ['pj']),
+            local('report.pdf', ['doc']),
             makeCmd('Report Tool'),
         ];
         const type = (query: string) => {
@@ -108,12 +107,25 @@ describe('useSearchState', () => {
             expect(type('pj ')).toEqual(['report-draft.md', 'report.md']);
         });
 
-        it('leaves alias-only entries out of the normal search', () => {
-            expect(type('report')).toEqual(['Report Tool', 'report.md']);
-        });
-
         it('stays a normal search while the alias itself is still being typed', () => {
             expect(type('pj')).not.toContain('report-draft.md');
+        });
+
+        it('shows only a few local files in the normal search but all of them under the folder', () => {
+            const many = [
+                ...Array.from({ length: 6 }, (_, i) => local(`notes${i}.md`, ['pj'])),
+                makeCmd('Notes App'),
+            ];
+            const names = (query: string) => {
+                const { result } = renderHook(() => useSearchState(many, THRESHOLD, 20));
+                act(() => {
+                    result.current.handleQueryChange(query);
+                });
+                return result.current.results.map((r) => r.command.name);
+            };
+            expect(names('notes').filter((n) => n.endsWith('.md'))).toHaveLength(3);
+            expect(names('notes').includes('Notes App')).toBe(true);
+            expect(names('pj notes')).toHaveLength(6);
         });
 
         it('is flagged as scoped only while searching under the folder', () => {

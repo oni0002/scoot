@@ -100,22 +100,12 @@ const defaultSettings = (): Settings => ({
     localPaths: {
         enabled: true,
         entries: [
-            {
-                path: 'C:\\Users\\demo\\Projects',
-                depth: 2,
-                extensions: [],
-                includeFolders: true,
-                alias: 'pj',
-                aliasOnly: false,
-            },
-            {
-                path: 'C:\\Users\\demo\\Documents',
-                depth: 4,
-                extensions: ['md', 'pdf'],
-                includeFolders: false,
-                aliasOnly: false,
-            },
+            { path: 'C:\\Users\\demo\\Projects', alias: 'pj' },
+            { path: 'C:\\Users\\demo\\Documents' },
         ],
+        depth: 3,
+        extensions: ['*'],
+        includeFolders: true,
         excludeNames: ['node_modules', 'target'],
     },
     ignored: [
@@ -136,36 +126,36 @@ export function createMockHandlers(): Record<string, Handler> {
     let nextId = 100;
     const usage: Record<string, { count: number; lastUsed: number }> = {};
     let startupShortcut = false;
-    // 本物は走査のときに付ける scopes / scopedOnly を、登録フォルダの前方一致で近似する
+    // 本物は Alias のない登録フォルダに、フォルダ名の英数字を小文字にした入口の名前を付ける
+    const scopeOf = (e: { path: string; alias?: string }) =>
+        e.alias || (e.path.split('\\').pop() ?? '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+    // 本物は走査のときに付ける scopes を、登録フォルダの前方一致で近似する
     const tagLocal = (c: Command): Command => {
         if (c.source !== 'local') return c;
         const roots = settings.localPaths.entries.filter((e) =>
             c.command.toLowerCase().startsWith(`${e.path.toLowerCase()}\\`),
         );
-        return {
-            ...c,
-            scopes: roots.flatMap((e) => (e.alias ? [e.alias] : [])),
-            scopedOnly: roots.length > 0 && roots.every((e) => e.aliasOnly),
-        };
+        return { ...c, scopes: roots.map(scopeOf).filter(Boolean) };
     };
-    // 本物は走査で、Alias を持つ登録フォルダごとに入口の行を足す
+    // 本物は走査で、登録フォルダごとに入口の行を足す
     const scopeEntries = (): Command[] =>
         settings.localPaths.enabled
-            ? settings.localPaths.entries.flatMap((e) =>
-                  e.alias
+            ? settings.localPaths.entries.flatMap((e) => {
+                  const scope = scopeOf(e);
+                  return scope
                       ? [
                             {
-                                id: `scope-${e.alias}`,
+                                id: `scope-${scope}`,
                                 name: `Search in ${e.path.split('\\').pop()}`,
                                 category: 'scoot',
                                 source: 'local',
-                                command: `scoot://search-folder/${e.alias}`,
+                                command: `scoot://search-folder/${scope}`,
                                 description: e.path,
-                                alias: e.alias,
+                                alias: scope,
                             },
                         ]
-                      : [],
-              )
+                      : [];
+              })
             : [];
     const visibleExternal = () =>
         externalCommands()
@@ -240,6 +230,7 @@ export function createMockHandlers(): Record<string, Handler> {
         open_config_json: () => undefined,
         enter_modal: () => undefined,
         leave_modal: () => undefined,
+        get_local_paths_truncated: () => false,
         get_notices: () => [],
         get_startup_shortcut: () => startupShortcut,
         set_startup_shortcut: ({ enabled }) => (startupShortcut = Boolean(enabled)),

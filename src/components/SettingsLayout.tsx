@@ -10,12 +10,12 @@ interface SectionProps {
     children: React.ReactNode;
 }
 
-/** A titled group of settings on one tinted surface, rows separated by hairlines. */
+/** A titled group of settings on one tinted surface, rows separated by lines in the page color. */
 export const Section: React.FC<SectionProps> = ({ title, id, enabled, children }) => {
     const headingId = useId();
     return (
         <section id={id} aria-labelledby={headingId} className="mt-6 first:mt-2">
-            <div className="mb-2 flex min-h-8 items-center justify-between px-3">
+            <div className="mb-1 flex min-h-8 items-center justify-between">
                 <h4 id={headingId} className="text-sm font-semibold">
                     {title}
                 </h4>
@@ -32,7 +32,7 @@ export const Section: React.FC<SectionProps> = ({ title, id, enabled, children }
             {/* A disabled fieldset disables every control inside it, natively */}
             <fieldset
                 disabled={enabled ? !enabled.value : false}
-                className="min-w-0 divide-y divide-base-content/10 rounded-lg bg-base-content/[0.06] disabled:opacity-60"
+                className="min-w-0 divide-y divide-base-100 rounded-lg bg-base-content/[0.06] disabled:opacity-60"
             >
                 {children}
             </fieldset>
@@ -50,7 +50,7 @@ interface RowProps {
 
 /** One setting: name and help on the left, the control on the right. */
 export const Row: React.FC<RowProps> = ({ label, htmlFor, description, children }) => (
-    <div className="flex min-h-14 items-center gap-4 px-3 py-2.5">
+    <div className="flex items-center gap-4 px-3 py-3">
         <div className="min-w-0 flex-1">
             <label htmlFor={htmlFor} className="block select-none text-sm">
                 {label}
@@ -61,10 +61,10 @@ export const Row: React.FC<RowProps> = ({ label, htmlFor, description, children 
     </div>
 );
 
-/** リストの値を載せる面・行の区切り・行の余白と文字・Add ボタン・削除ボタン。単列のリストと Files and Folders の表が同じ見た目になるよう、両方がここを使う */
+/** リストの値を載せる面・行の余白と文字・Add ボタン。パスごとに入力欄を持つ Files and Folders のリストも同じ見た目になるよう、ここを使う */
 export const LIST_SURFACE = 'rounded-md bg-base-100';
-export const ROW_DIVIDER = 'border-base-content/10';
-const LIST_ROW = `flex items-center gap-2 border-t px-2 py-1 text-[0.6875rem] first:border-t-0 ${ROW_DIVIDER}`;
+export const LIST_ROW =
+    'flex items-center gap-2 border-t border-base-content/10 px-2 py-1 text-[0.6875rem] first:border-t-0';
 export const ADD_BUTTON = 'btn btn-primary btn-xs mt-2';
 
 /** 値を消すボタン。name は押す対象の名前(アクセシブルな名前に使う) */
@@ -111,7 +111,7 @@ export const ListRow: React.FC<ListRowProps> = ({
 }) => {
     const labelId = useId();
     return (
-        <div className="px-3 py-2.5">
+        <div className="px-3 py-3">
             <p id={labelId} className="select-none text-sm">
                 {label}
             </p>

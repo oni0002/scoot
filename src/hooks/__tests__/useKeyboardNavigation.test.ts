@@ -93,9 +93,7 @@ describe('Esc', () => {
 describe('row action shortcuts', () => {
     it.each([
         ['e', 'edit'],
-        ['d', 'delete'],
-        ['l', 'alias'],
-        ['i', 'ignore'],
+        ['o', 'reveal'],
     ])('Ctrl+%s runs %s on the selected row', (key, action) => {
         const { props, press } = setup();
         const event = press(key, { ctrlKey: true });

@@ -42,11 +42,19 @@ const mockBackend = () => {
     });
 };
 
+// Searches for a command and picks one of its row menu actions (these have no shortcut)
+const pickFromRowMenu = async (query: string, action: string) => {
+    await userEvent.type(await screen.findByLabelText('Search commands'), query);
+    const button = await screen.findByLabelText(/^More actions for /);
+    await userEvent.click(button);
+    // The confirmation dialog has its own "Delete" button, so look inside this row's menu only
+    await userEvent.click(within(button.parentElement!).getByText(action));
+};
+
 describe('App deleting a command', () => {
-    // Opens the confirmation for "GitHub": search for it, then Ctrl+D (the row's Delete action)
+    // Opens the confirmation for "GitHub"
     const askToDelete = async () => {
-        await userEvent.type(await screen.findByLabelText('Search commands'), 'GitHub');
-        await userEvent.keyboard('{Control>}d{/Control}');
+        await pickFromRowMenu('GitHub', 'Delete');
         return screen.findByRole('dialog');
     };
 
@@ -73,17 +81,16 @@ describe('App deleting a command', () => {
 
         // The next question is about the next command, not a leftover one
         await userEvent.clear(screen.getByLabelText('Search commands'));
-        await userEvent.type(screen.getByLabelText('Search commands'), 'download');
-        await userEvent.keyboard('{Control>}d{/Control}');
+        await pickFromRowMenu('download', 'Delete');
         expect(await screen.findByRole('dialog')).toHaveTextContent('download');
     });
 });
 
 describe('App command form', () => {
-    // Searches for "GitHub" and runs one of its row shortcuts (Ctrl+E edit, Ctrl+U duplicate)
-    const openFromRow = async (key: string) => {
+    // Searches for "GitHub" and presses Ctrl+E (the row's Edit shortcut)
+    const editFromRow = async () => {
         await userEvent.type(await screen.findByLabelText('Search commands'), 'GitHub');
-        await userEvent.keyboard(`{Control>}${key}{/Control}`);
+        await userEvent.keyboard('{Control>}e{/Control}');
     };
 
     const openAddForm = async () => {
@@ -95,7 +102,7 @@ describe('App command form', () => {
 
     test('edit opens the form filled with the command and saves it as an update', async () => {
         render(<App />);
-        await openFromRow('e');
+        await editFromRow();
 
         expect(await screen.findByText('Edit command')).toBeInTheDocument();
         expect(screen.getByLabelText('Name *')).toHaveValue('GitHub');
@@ -111,7 +118,7 @@ describe('App command form', () => {
 
     test('duplicate opens a copy with no id and saves it as a new command', async () => {
         render(<App />);
-        await openFromRow('u');
+        await pickFromRowMenu('GitHub', 'Duplicate');
 
         expect(await screen.findByText('Duplicate command')).toBeInTheDocument();
         expect(screen.getByLabelText('Name *')).toHaveValue('GitHub copy');
@@ -125,7 +132,7 @@ describe('App command form', () => {
 
     test('cancel returns to search, and the next form starts empty', async () => {
         render(<App />);
-        await openFromRow('e');
+        await editFromRow();
         await screen.findByText('Edit command');
         await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 

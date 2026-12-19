@@ -132,8 +132,6 @@ export const SearchWindow: React.FC<SearchWindowProps> = ({
         executeCommand: executeContextCommand,
     });
 
-    const showingFrequent = searchMode.mode === 'idle' && results.length > 0;
-
     const aliasExample = useMemo(
         () => commands.find((c) => c.alias && hasPlaceholders(c.command))?.alias,
         [commands],
@@ -305,7 +303,7 @@ A fast and efficient command launcher for your desktop.`,
     );
 
     return (
-        <div ref={containerRef} className="h-full flex flex-col p-4">
+        <div ref={containerRef} className="h-full flex flex-col p-3">
             <SearchBar
                 query={query}
                 onQueryChange={searchState.handleQueryChange}
@@ -345,7 +343,6 @@ A fast and efficient command launcher for your desktop.`,
                 aliasExample={aliasExample}
                 onCopyExpanded={copyExpanded}
                 focusSearch={focusSearch}
-                heading={showingFrequent ? 'Frequently used' : undefined}
             />
 
             <SearchHints

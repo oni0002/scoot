@@ -54,6 +54,16 @@ describe('detectDirectOpen', () => {
         expect(detectDirectOpen('/usr/bin/bash')?.category).toBe('file');
     });
 
+    it('detects a path that starts with an environment variable', () => {
+        expect(detectDirectOpen('%LOCALAPPDATA%\\Programs')?.category).toBe('file');
+        expect(detectDirectOpen('%ProgramFiles(x86)%/app')?.category).toBe('file');
+        // 変数名になれない入力や、変数の直後に文字が続く入力は開かない
+        expect(detectDirectOpen('%20%\\x')).toBeNull();
+        expect(detectDirectOpen('%LOCALAPPDATA%')?.category).toBe('file');
+        expect(detectDirectOpen('%LOCALAPPDATA%x')).toBeNull();
+        expect(detectDirectOpen('100%\\done')).toBeNull();
+    });
+
     it('detects home-relative path', () => {
         expect(detectDirectOpen('~/documents')?.category).toBe('file');
         expect(detectDirectOpen('~\\documents')?.category).toBe('file');

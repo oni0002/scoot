@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { SettingsScreen } from '../SettingsScreen';
@@ -59,6 +59,7 @@ beforeEach(() => {
     jest.mocked(TauriAPI.getSettings).mockResolvedValue(settings);
     jest.mocked(TauriAPI.saveSettings).mockReset();
     jest.mocked(TauriAPI.getStartupShortcut).mockResolvedValue(false);
+    jest.mocked(TauriAPI.getLocalPathsTruncated).mockResolvedValue(false);
     jest.mocked(TauriAPI.setStartupShortcut).mockReset();
 });
 
@@ -182,358 +183,150 @@ describe('SettingsScreen files and folders', () => {
 
     const projects = 'C:\\Users\\demo\\Projects';
     const documents = 'C:\\Users\\demo\\Documents';
-    const edit = (files: HTMLElement, path: string) =>
-        userEvent.click(within(files).getByRole('button', { name: `Edit ${path}` }));
-    const done = (files: HTMLElement, path: string) =>
-        userEvent.click(within(files).getByRole('button', { name: `Done editing ${path}` }));
+    const savedLocalPaths = (expected: object) =>
+        waitFor(() =>
+            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
+                expect.objectContaining({ localPaths: expect.objectContaining(expected) }),
+            ),
+        );
 
-    it('shows rows as text, without inputs', async () => {
+    it('lists each folder with its alias, or the folder name it falls back to', async () => {
         renderScreen();
         const files = await section();
-        const rows = within(files).getAllByRole('row');
-        expect(within(rows[1]).getByText('No files')).toBeInTheDocument();
-        // Folders と In search の2列
-        expect(within(rows[1]).getAllByText('Yes')).toHaveLength(2);
-        expect(within(rows[1]).getByText('pj')).toBeInTheDocument();
-        expect(within(rows[2]).getByText('md, pdf')).toBeInTheDocument();
-        expect(within(rows[2]).getByText('No')).toBeInTheDocument();
-        expect(within(rows[2]).getByText('None')).toBeInTheDocument();
-        expect(within(files).queryByLabelText(`Depth for ${projects}`)).not.toBeInTheDocument();
-        expect(
-            within(files).queryByLabelText(`Extensions for ${projects}`),
-        ).not.toBeInTheDocument();
-        expect(within(files).queryByLabelText(`Folders for ${projects}`)).not.toBeInTheDocument();
+        expect(within(files).getByText(projects)).toBeInTheDocument();
+        expect(within(files).getByLabelText(`Alias for ${projects}`)).toHaveValue('pj');
+        const alias = within(files).getByLabelText(`Alias for ${documents}`);
+        expect(alias).toHaveValue('');
+        expect(alias).toHaveAttribute('placeholder', 'documents');
+        expect(within(files).getByLabelText('Depth')).toHaveValue(3);
+        expect(within(files).getByLabelText('Extensions')).toHaveValue('*');
+        expect(within(files).getByLabelText('Folders')).toBeChecked();
     });
 
-    it('saves each row on its own, and the excluded names, only when leaving', async () => {
+    it('says so when the last scan stopped at the cap, and not otherwise', async () => {
+        jest.mocked(TauriAPI.getLocalPathsTruncated).mockResolvedValue(true);
+        renderScreen();
+        const files = await section();
+        expect(await within(files).findByRole('status')).toHaveTextContent(/Too many files/);
+        cleanup();
+
+        jest.mocked(TauriAPI.getLocalPathsTruncated).mockResolvedValue(false);
+        renderScreen();
+        expect(within(await section()).queryByRole('status')).toBeNull();
+    });
+
+    it('saves the shared rules and the excluded names only when leaving', async () => {
         jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
         renderScreen();
         const files = await section();
 
-        await edit(files, projects);
-        const depth = within(files).getByLabelText(`Depth for ${projects}`);
+        const depth = within(files).getByLabelText('Depth');
         await userEvent.clear(depth);
         await userEvent.type(depth, '4');
-        await userEvent.type(
-            within(files).getByLabelText(`Extensions for ${projects}`),
-            'txt, .PDF * txt',
-        );
-        await done(files, projects);
-        await edit(files, documents);
-        await userEvent.click(within(files).getByLabelText(`Folders for ${documents}`));
-        await done(files, documents);
+        const extensions = within(files).getByLabelText('Extensions');
+        await userEvent.clear(extensions);
+        await userEvent.type(extensions, '.md,,  MD txt');
+        await userEvent.tab();
+        // 離れたら、保存される形で見せる
+        expect(extensions).toHaveValue('md, txt');
+        await userEvent.click(within(files).getByLabelText('Folders'));
         await userEvent.click(within(files).getByRole('button', { name: 'Remove target' }));
         await userEvent.click(within(files).getByRole('button', { name: 'Add name' }));
         await userEvent.type(within(files).getByLabelText('New excluded name'), 'dist{Enter}');
         expect(TauriAPI.saveSettings).not.toHaveBeenCalled();
 
         await userEvent.click(screen.getByRole('button', { name: 'Back' }));
-        await waitFor(() =>
-            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    localPaths: {
-                        enabled: true,
-                        entries: [
-                            {
-                                path: projects,
-                                depth: 4,
-                                extensions: ['txt', 'PDF', '*'],
-                                includeFolders: true,
-                                alias: 'pj',
-                                aliasOnly: false,
-                            },
-                            {
-                                path: documents,
-                                depth: 4,
-                                extensions: ['md', 'pdf'],
-                                includeFolders: true,
-                                aliasOnly: false,
-                            },
-                        ],
-                        excludeNames: ['node_modules', 'dist'],
-                    },
-                }),
-            ),
-        );
+        await savedLocalPaths({
+            depth: 4,
+            extensions: ['md', 'txt'],
+            includeFolders: false,
+            excludeNames: ['node_modules', 'dist'],
+        });
     });
 
-    it('saves the values of a row that is still being edited on Esc', async () => {
-        jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
-        renderScreen();
-        const files = await section();
-        await edit(files, documents);
-        const extensions = within(files).getByLabelText(`Extensions for ${documents}`);
-        await userEvent.clear(extensions);
-        await userEvent.type(extensions, 'txt{Escape}');
-        await waitFor(() =>
-            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    localPaths: expect.objectContaining({
-                        entries: [
-                            expect.objectContaining({ path: projects }),
-                            expect.objectContaining({ path: documents, extensions: ['txt'] }),
-                        ],
-                    }),
-                }),
-            ),
-        );
-    });
-
-    it('shows the extensions as saved once the field is left, and in the row once done', async () => {
-        renderScreen();
-        const files = await section();
-        await edit(files, documents);
-        const extensions = within(files).getByLabelText(`Extensions for ${documents}`);
-        expect(extensions).toHaveValue('md, pdf');
-        await userEvent.clear(extensions);
-        await userEvent.type(extensions, '.md,,  MD txt');
-        await userEvent.tab();
-        expect(extensions).toHaveValue('md, txt');
-        await done(files, documents);
-        expect(within(files).queryByLabelText(`Extensions for ${documents}`)).toBeNull();
-        expect(within(files).getByText('md, txt')).toBeInTheDocument();
-    });
-
-    it('keeps focus on the edit button when a row opens and closes', async () => {
-        renderScreen();
-        const files = await section();
-        await edit(files, projects);
-        expect(
-            within(files).getByRole('button', { name: `Done editing ${projects}` }),
-        ).toHaveFocus();
-        await done(files, projects);
-        expect(within(files).getByRole('button', { name: `Edit ${projects}` })).toHaveFocus();
-    });
-
-    it('keeps the edited row when an earlier one is removed, and drops a removed one', async () => {
-        renderScreen();
-        const files = await section();
-        await edit(files, documents);
-        await userEvent.click(within(files).getByRole('button', { name: `Remove ${projects}` }));
-        // 消した行より後ろの編集中の行は、位置が前にずれても編集中のまま
-        expect(within(files).getByLabelText(`Depth for ${documents}`)).toBeInTheDocument();
-
-        await userEvent.click(within(files).getByRole('button', { name: `Remove ${documents}` }));
-        await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
-        // 消した行の編集は引き継がれず、足した行だけが編集で開く
-        expect(within(files).getAllByLabelText(/^Depth for /)).toHaveLength(1);
-        expect(within(files).getByLabelText('Depth for new path')).toBeInTheDocument();
-    });
-
-    it('keeps the edited row when a later one is removed', async () => {
-        renderScreen();
-        const files = await section();
-        await edit(files, projects);
-        await userEvent.click(within(files).getByRole('button', { name: `Remove ${documents}` }));
-        expect(within(files).getByLabelText(`Depth for ${projects}`)).toBeInTheDocument();
-    });
-
-    it('keeps the row it moves to when an emptied row above it is dropped', async () => {
-        renderScreen();
-        const files = await section();
-        await edit(files, projects);
-        await userEvent.clear(within(files).getByLabelText('Path'));
-        await edit(files, documents);
-        expect(within(files).getAllByRole('row')).toHaveLength(2);
-        expect(within(files).getByLabelText(`Depth for ${documents}`)).toBeInTheDocument();
-    });
-
-    it('does not open another row for editing when an earlier one is removed', async () => {
-        renderScreen();
-        const files = await section();
-        await edit(files, projects);
-        await userEvent.click(within(files).getByRole('button', { name: `Remove ${projects}` }));
-        expect(within(files).queryByLabelText(/^Depth for /)).not.toBeInTheDocument();
-        expect(
-            within(files).getByRole('button', { name: `Edit ${documents}` }),
-        ).toBeInTheDocument();
-    });
-
-    it('adds an empty row in edit mode with the default rule, focused on its path', async () => {
+    it('adds a path by typing it, trimmed, and starts with the shared defaults', async () => {
         jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
         renderScreen();
         const files = await section();
         await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
-        const path = within(files).getByLabelText('Path');
-        expect(path).toHaveFocus();
-        expect(path).toHaveValue('');
-        expect(within(files).getByLabelText('Depth for new path')).toHaveValue(3);
-        expect(within(files).getByLabelText('Extensions for new path')).toHaveValue('');
-        expect(within(files).getByLabelText('Folders for new path')).toBeChecked();
+        expect(within(files).getByLabelText('New path')).toHaveFocus();
         expect(within(files).getByRole('button', { name: 'Add path' })).toBeDisabled();
-
-        await userEvent.type(path, '  ~\\Notes ');
-        await userEvent.click(within(files).getByRole('button', { name: /^Done editing/ }));
-        expect(within(files).getByRole('button', { name: 'Edit ~\\Notes' })).toBeInTheDocument();
+        await userEvent.type(within(files).getByLabelText('New path'), '  ~\\Notes {Enter}');
+        expect(within(files).getByText('~\\Notes')).toBeInTheDocument();
         expect(within(files).getByRole('button', { name: 'Add path' })).toBeEnabled();
 
         await userEvent.keyboard('{Escape}');
-        await waitFor(() =>
-            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    localPaths: expect.objectContaining({
-                        entries: [
-                            expect.objectContaining({ path: projects }),
-                            expect.objectContaining({ path: documents }),
-                            {
-                                path: '~\\Notes',
-                                depth: 3,
-                                extensions: [],
-                                includeFolders: true,
-                                aliasOnly: false,
-                            },
-                        ],
-                    }),
-                }),
-            ),
-        );
+        await savedLocalPaths({
+            entries: [
+                expect.objectContaining({ path: projects }),
+                expect.objectContaining({ path: documents }),
+                { path: '~\\Notes' },
+            ],
+        });
     });
 
-    it('takes an alias for a folder, which can then leave the folder out of normal search', async () => {
-        jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
-        renderScreen();
-        const files = await section();
-        await edit(files, documents);
-        const inSearch = within(files).getByLabelText(`In search for ${documents}`);
-        // 入口(Alias)がない間は、通常の検索から外せない
-        expect(inSearch).toBeDisabled();
-        expect(inSearch).toBeChecked();
-
-        await userEvent.type(within(files).getByLabelText(`Alias for ${documents}`), ' doc ');
-        expect(inSearch).toBeEnabled();
-        await userEvent.click(inSearch);
-        await done(files, documents);
-        expect(within(files).queryByLabelText(`Alias for ${documents}`)).toBeNull();
-
-        await userEvent.keyboard('{Escape}');
-        await waitFor(() =>
-            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    localPaths: expect.objectContaining({
-                        entries: [
-                            expect.objectContaining({ path: projects }),
-                            expect.objectContaining({
-                                path: documents,
-                                alias: 'doc',
-                                aliasOnly: true,
-                            }),
-                        ],
-                    }),
-                }),
-            ),
-        );
-    });
-
-    it('puts a folder back in normal search when its alias is cleared', async () => {
-        jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
-        renderScreen();
-        const files = await section();
-        await edit(files, projects);
-        await userEvent.click(within(files).getByLabelText(`In search for ${projects}`));
-        expect(within(files).getByLabelText(`In search for ${projects}`)).not.toBeChecked();
-        await userEvent.clear(within(files).getByLabelText(`Alias for ${projects}`));
-        expect(within(files).getByLabelText(`In search for ${projects}`)).toBeChecked();
-        await done(files, projects);
-
-        await userEvent.keyboard('{Escape}');
-        await waitFor(() =>
-            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    localPaths: expect.objectContaining({
-                        entries: [
-                            expect.objectContaining({
-                                path: projects,
-                                alias: undefined,
-                                aliasOnly: false,
-                            }),
-                            expect.objectContaining({ path: documents }),
-                        ],
-                    }),
-                }),
-            ),
-        );
-    });
-
-    it('fills the path from the folder picker, also on an existing row', async () => {
+    it('fills the new path from the folder picker', async () => {
         jest.mocked(TauriAPI.pickPath).mockResolvedValue('D:\\Picked');
         renderScreen();
         const files = await section();
-        await edit(files, projects);
+        await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
         await userEvent.click(within(files).getByRole('button', { name: 'Choose a folder' }));
-        await waitFor(() => expect(within(files).getByLabelText('Path')).toHaveValue('D:\\Picked'));
-        expect(TauriAPI.pickPath).toHaveBeenCalledWith(true);
-        await done(files, 'D:\\Picked');
-        expect(within(files).getByRole('button', { name: 'Edit D:\\Picked' })).toBeInTheDocument();
-    });
-
-    it('drops a row left blank when Done is pressed', async () => {
-        renderScreen();
-        const files = await section();
-        await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
-        await userEvent.type(within(files).getByLabelText('Path'), '   ');
-        await userEvent.click(within(files).getByRole('button', { name: /^Done editing/ }));
-        expect(within(files).getAllByRole('row')).toHaveLength(3);
-        expect(within(files).queryByLabelText(/^Depth for /)).not.toBeInTheDocument();
-        expect(within(files).getByRole('button', { name: 'Add path' })).toBeEnabled();
-    });
-
-    it('drops a blank row when another row is edited, and keeps that one in edit mode', async () => {
-        renderScreen();
-        const files = await section();
-        await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
-        await edit(files, projects);
-        expect(within(files).getAllByRole('row')).toHaveLength(3);
-        expect(within(files).getAllByLabelText(/^Depth for /)).toHaveLength(1);
-        expect(within(files).getByLabelText(`Depth for ${projects}`)).toBeInTheDocument();
-    });
-
-    it('drops a blank row when leaving, and saves the other changes without it', async () => {
-        jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
-        renderScreen();
-        const files = await section();
-        await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
-        await userEvent.click(within(files).getByRole('button', { name: 'Add name' }));
-        await userEvent.type(within(files).getByLabelText('New excluded name'), 'dist{Enter}');
-        // 離れるまでは空の行を残す
-        expect(within(files).getAllByRole('row')).toHaveLength(4);
-        expect(TauriAPI.saveSettings).not.toHaveBeenCalled();
-
-        await userEvent.click(screen.getByRole('button', { name: 'Back' }));
         await waitFor(() =>
-            expect(TauriAPI.saveSettings).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    localPaths: expect.objectContaining({
-                        entries: [
-                            expect.objectContaining({ path: projects }),
-                            expect.objectContaining({ path: documents }),
-                        ],
-                        excludeNames: ['node_modules', 'target', 'dist'],
-                    }),
-                }),
-            ),
+            expect(within(files).getByLabelText('New path')).toHaveValue('D:\\Picked'),
         );
+        expect(TauriAPI.pickPath).toHaveBeenCalledWith(true);
+        await userEvent.click(within(files).getByRole('button', { name: 'Add' }));
+        expect(within(files).getByText('D:\\Picked')).toBeInTheDocument();
     });
 
-    it('leaves without saving when the only change is a blank row', async () => {
+    it('drops a blank path, and Esc closes only the field', async () => {
         const onBack = renderScreen();
         const files = await section();
         await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
+        await userEvent.type(within(files).getByLabelText('New path'), '   {Enter}');
+        expect(within(files).queryByLabelText('New path')).toBeNull();
+        expect(within(files).getAllByRole('listitem').length).toBe(2 + 2);
+
+        await userEvent.click(within(files).getByRole('button', { name: 'Add path' }));
         await userEvent.keyboard('{Escape}');
-        await waitFor(() => expect(onBack).toHaveBeenCalled());
+        expect(within(files).queryByLabelText('New path')).toBeNull();
+        expect(onBack).not.toHaveBeenCalled();
         expect(TauriAPI.saveSettings).not.toHaveBeenCalled();
+    });
+
+    it('takes an alias for a folder, and drops it again when cleared', async () => {
+        jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
+        renderScreen();
+        const files = await section();
+        await userEvent.type(within(files).getByLabelText(`Alias for ${documents}`), ' doc ');
+        await userEvent.clear(within(files).getByLabelText(`Alias for ${projects}`));
+        await userEvent.keyboard('{Escape}');
+        await savedLocalPaths({
+            entries: [
+                { path: projects, alias: undefined },
+                { path: documents, alias: 'doc' },
+            ],
+        });
+    });
+
+    it('removes a folder', async () => {
+        jest.mocked(TauriAPI.saveSettings).mockResolvedValue();
+        renderScreen();
+        const files = await section();
+        await userEvent.click(within(files).getByRole('button', { name: `Remove ${projects}` }));
+        await userEvent.keyboard('{Escape}');
+        await savedLocalPaths({ entries: [{ path: documents }] });
     });
 
     it('disables its fields while switched off', async () => {
         renderScreen();
         const files = await section();
-        await edit(files, projects);
         await userEvent.click(
             within(files).getByRole('checkbox', { name: 'Enable Files and Folders' }),
         );
-        expect(within(files).getByLabelText(`Depth for ${projects}`)).toBeDisabled();
-        expect(within(files).getByRole('button', { name: `Edit ${documents}` })).toBeDisabled();
+        expect(within(files).getByLabelText('Depth')).toBeDisabled();
+        expect(within(files).getByLabelText(`Alias for ${projects}`)).toBeDisabled();
         expect(within(files).getByRole('button', { name: 'Add path' })).toBeDisabled();
-        expect(within(files).getByRole('button', { name: 'Choose a folder' })).toBeDisabled();
     });
 });
 

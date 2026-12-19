@@ -79,9 +79,6 @@ pub struct Command {
     /// Local Path で、この項目を一覧にした登録フォルダの Alias。実行時のみ(外部ソースの項目にだけ付く)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scopes: Vec<String>,
-    /// 一覧にした登録フォルダがすべて alias_only で、通常の検索には出さない
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub scoped_only: bool,
 }
 
 /// 空白だけの文字列は未設定として扱う

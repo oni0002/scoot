@@ -12,6 +12,15 @@ pub fn get_all_commands(
     Ok(manager.get_all_commands())
 }
 
+/// Whether the last scan of the registered folders stopped at the cap
+#[tauri::command]
+pub fn get_local_paths_truncated(
+    state: State<'_, CommandsState>,
+) -> Result<bool, crate::error::AppError> {
+    let manager = state.commands.lock().map_err(AppError::lock)?;
+    Ok(manager.local_paths_truncated())
+}
+
 /// Add command
 #[tauri::command]
 pub async fn add_command(

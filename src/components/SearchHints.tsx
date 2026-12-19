@@ -17,17 +17,17 @@ const hintsFor = ({
     if (mode === 'argument') {
         return [
             ['Enter', 'Run'],
-            [ROW_ACTIONS.copy.shortcut, ROW_ACTIONS.copy.label],
+            [ROW_ACTIONS.copy.shortcut ?? '', ROW_ACTIONS.copy.label],
             ['Esc', 'Cancel'],
         ];
     }
     if (mode === 'search' && command) {
         return [
             ['Enter', 'Run'],
-            ...rowActionsFor(command, hasHistory).map((a): [string, string] => [
-                ROW_ACTIONS[a].shortcut,
-                ROW_ACTIONS[a].label,
-            ]),
+            ...rowActionsFor(command, hasHistory).flatMap((a): Array<[string, string]> => {
+                const { shortcut, label } = ROW_ACTIONS[a];
+                return shortcut ? [[shortcut, label]] : [];
+            }),
         ];
     }
     return [];
@@ -39,9 +39,9 @@ export const SearchHints: React.FC<SearchHintsProps> = (props) => {
     if (hints.length === 0) return null;
 
     return (
-        <div className="shrink-0 pt-4 flex items-center gap-4 text-xs text-muted select-none whitespace-nowrap">
+        <div className="shrink-0 pt-3 flex items-center gap-4 text-xs text-muted select-none whitespace-nowrap">
             {hints.map(([keys, label]) => (
-                <span key={label} className="flex items-center gap-1.5">
+                <span key={label} className="flex items-center gap-1">
                     <kbd className="kbd kbd-xs">{keys}</kbd>
                     {label}
                 </span>

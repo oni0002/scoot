@@ -47,12 +47,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const saveEdits = useCallback(async (): Promise<boolean> => {
         if (!edited) return true;
         // 空のパスの行は保存時の検証で弾かれるので、黙って捨てる。残すパスと Alias は前後の空白を落とし、
-        // 空の Alias は持たない(通常の検索から外す設定も、入口がなければ持てない)
+        // 空の Alias は持たない
         const entries = edited.localPaths.entries
-            .map((e) => {
-                const alias = e.alias?.trim() || undefined;
-                return { ...e, path: e.path.trim(), alias, aliasOnly: alias ? e.aliasOnly : false };
-            })
+            .map((e) => ({ ...e, path: e.path.trim(), alias: e.alias?.trim() || undefined }))
             .filter((e) => e.path);
         const toSave = { ...edited, localPaths: { ...edited.localPaths, entries } };
         if (JSON.stringify(toSave) === JSON.stringify(settings)) return true;
@@ -109,18 +106,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
     return (
         <div
-            className="h-screen w-screen flex flex-col pb-4 bg-base-100 text-base-content"
+            className="h-screen w-screen flex flex-col pb-3 bg-base-100 text-base-content"
             data-theme={daisyTheme(local.theme)}
         >
             {/* Header */}
-            <div data-tauri-drag-region className="flex-none p-4 pb-2 flex items-center gap-2">
+            <div data-tauri-drag-region className="flex-none p-3 flex items-center gap-2">
                 <button
                     className="btn btn-ghost btn-sm btn-square"
                     onClick={handleBack}
                     aria-label="Back"
                     title="Back"
                 >
-                    <LuArrowLeft />
+                    <LuArrowLeft size={18} />
                 </button>
                 <h3 className="pointer-events-none select-none flex-1">Settings</h3>
                 <button
@@ -130,14 +127,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     aria-label="Open settings.json"
                     title="Open settings.json"
                 >
-                    <LuFileJson />
+                    <LuFileJson size={18} />
                 </button>
             </div>
 
             {saveError && (
                 <div
                     role="alert"
-                    className="mx-4 flex flex-none items-center gap-3 rounded-lg border border-error p-2 text-sm text-error"
+                    className="mx-3 flex flex-none items-center gap-3 rounded-lg border border-error p-2 text-sm text-error"
                 >
                     <span className="min-w-0 flex-1 break-words">
                         Could not save settings: {saveError}
@@ -149,9 +146,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             )}
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-4 pb-2">
-                {/* Same left edge as the section headings; -mb-3 tightens the gap to the first one */}
-                <p className="-mb-3 mt-1 px-3 text-xs text-subtle">
+            <div className="flex-1 overflow-y-auto px-3 pb-3">
+                {/* -mb-3 tightens the gap to the first heading */}
+                <p className="-mb-3 mt-1 text-xs text-subtle">
                     Changes are saved when you go back.
                 </p>
                 <GeneralSection

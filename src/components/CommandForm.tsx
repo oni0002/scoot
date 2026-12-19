@@ -28,14 +28,14 @@ const FieldLabel: React.FC<{ htmlFor: string; children: React.ReactNode }> = ({
     htmlFor,
     children,
 }) => (
-    <label htmlFor={htmlFor} className="flex select-none items-center px-1 py-2 justify-between">
+    <label htmlFor={htmlFor} className="flex select-none items-center justify-between pb-1">
         <span className="text-sm">{children}</span>
     </label>
 );
 
 const FieldError: React.FC<{ message?: string }> = ({ message }) =>
     message ? (
-        <p role="alert" className="flex items-center px-1 py-2 text-xs text-error">
+        <p role="alert" className="flex items-center pt-1 text-xs text-error">
             {message}
         </p>
     ) : null;
@@ -168,14 +168,14 @@ export const CommandForm: React.FC<CommandFormProps> = ({
     return (
         <div className="h-screen w-screen flex flex-col bg-base-100 text-base-content">
             {/* Header */}
-            <div data-tauri-drag-region className="flex-none p-4 flex items-center gap-2">
+            <div data-tauri-drag-region className="flex-none p-3 flex items-center gap-2">
                 <button
                     onClick={requestCancel}
                     className="btn btn-ghost btn-sm btn-square"
                     title="Back"
                     aria-label="Back"
                 >
-                    <LuArrowLeft />
+                    <LuArrowLeft size={18} />
                 </button>
                 <h3 className="pointer-events-none select-none">
                     {command ? 'Edit command' : template ? 'Duplicate command' : 'Add new command'}
@@ -184,7 +184,7 @@ export const CommandForm: React.FC<CommandFormProps> = ({
 
             {/* Body */}
             <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
-                <div className="flex-1 overflow-y-auto px-4 space-y-2">
+                <div className="flex-1 overflow-y-auto px-3 space-y-3">
                     <div className="flex gap-2">
                         {/* Name */}
                         <div className="flex flex-col flex-1">
@@ -240,7 +240,7 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                                             title="Select File"
                                             aria-label="Select file"
                                         >
-                                            <LuFile />
+                                            <LuFile size={18} />
                                         </button>
                                         <button
                                             type="button"
@@ -249,13 +249,13 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                                             title="Select Directory"
                                             aria-label="Select directory"
                                         >
-                                            <LuFolder />
+                                            <LuFolder size={18} />
                                         </button>
                                     </>
                                 )}
                             </div>
                             <FieldError message={errors.command} />
-                            <p className="flex px-1 py-2 text-xs text-muted">
+                            <p className="flex pt-1 text-xs text-muted">
                                 {hasPlaceholders(formData.command) ? (
                                     <>
                                         Type "{formData.alias.trim() || 'g'} react" to pass react as{' '}
@@ -283,7 +283,7 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                                 maxLength={10}
                                 className={`input input-sm w-full ${errors.alias ? 'input-error' : ''}`}
                             />
-                            <p className="px-1 py-1 text-xs text-muted">
+                            <p className="pt-1 text-xs text-muted">
                                 {hasPlaceholders(formData.command)
                                     ? 'Type it, then the arguments'
                                     : 'Optional short name'}
@@ -339,7 +339,7 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                             </div>
 
                             <div className="flex flex-col w-full">
-                                <label className="flex select-none items-center px-1 py-2 cursor-pointer justify-start gap-4">
+                                <label className="flex select-none items-center py-1 cursor-pointer justify-start gap-4">
                                     <span className="text-sm">Show Window</span>
                                     <input
                                         type="checkbox"
@@ -347,10 +347,10 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                                         onChange={(e) =>
                                             handleInputChange('showWindow', e.target.checked)
                                         }
-                                        className="checkbox checkbox-sm"
+                                        className="toggle"
                                     />
                                 </label>
-                                <label className="flex select-none items-center px-1 py-2 cursor-pointer justify-start gap-4">
+                                <label className="flex select-none items-center py-1 cursor-pointer justify-start gap-4">
                                     <span className="text-sm">Run as Administrator</span>
                                     <input
                                         type="checkbox"
@@ -358,7 +358,7 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                                         onChange={(e) =>
                                             handleInputChange('runAsAdmin', e.target.checked)
                                         }
-                                        className="checkbox checkbox-sm"
+                                        className="toggle"
                                     />
                                 </label>
                             </div>
@@ -379,7 +379,7 @@ export const CommandForm: React.FC<CommandFormProps> = ({
                     </div>
                 </div>
 
-                <div className="flex-none flex justify-end gap-2 p-4">
+                <div className="flex-none flex justify-end gap-2 p-3">
                     <button type="button" onClick={requestCancel} className="btn btn-ghost btn-sm">
                         Cancel
                     </button>

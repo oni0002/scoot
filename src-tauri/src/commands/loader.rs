@@ -44,16 +44,11 @@ pub async fn reload<R: Runtime>(
         ),
     );
 
-    let local_notice = crate::commands::local_path::NOTICE_SOURCE;
     if local.truncated {
-        let msg = format!(
-            "Only the first {} files and folders were loaded. In Settings > Files and Folders, lower Depth, add Excluded names, or narrow Extensions.",
-            crate::commands::local_path::MAX_ENTRIES
+        log::warn!(
+            "Only the first {} files and folders were loaded",
+            local_path::MAX_ENTRIES
         );
-        log::warn!("{}", msg);
-        crate::notices::raise(app_handle, local_notice, crate::notices::WARNING, msg);
-    } else {
-        crate::notices::clear(app_handle, local_notice);
     }
 
     // None: commands.json could not be read, so the commands already loaded stay as they are
@@ -112,6 +107,7 @@ pub async fn reload<R: Runtime>(
     // already given way to every alias a user command holds.
     manager.set_external_commands(external);
     manager.set_load_failed(commands.is_none());
+    manager.set_local_paths_truncated(local.truncated);
     if let Some(commands) = commands {
         manager.set_user_commands(commands);
     }

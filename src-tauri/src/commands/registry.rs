@@ -15,6 +15,9 @@ pub struct CommandRegistry {
     /// commands.json could not be read, and the commands held here are from before. A save would
     /// overwrite the file the user is still fixing, so edits are refused until a load works.
     load_failed: bool,
+    /// The last scan of the registered folders stopped at the cap. Settings Screen says so; a toast
+    /// raised on every reload would be noise.
+    local_paths_truncated: bool,
 }
 
 impl CommandRegistry {
@@ -63,6 +66,14 @@ impl CommandRegistry {
             .enumerate()
             .map(|(i, c)| (c.id.clone(), i))
             .collect();
+    }
+
+    pub fn set_local_paths_truncated(&mut self, truncated: bool) {
+        self.local_paths_truncated = truncated;
+    }
+
+    pub fn local_paths_truncated(&self) -> bool {
+        self.local_paths_truncated
     }
 
     pub fn set_load_failed(&mut self, failed: bool) {

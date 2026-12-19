@@ -3,6 +3,7 @@ import { Command, SearchResult, UsageMap } from '../types';
 import {
     createIndex,
     searchIndex,
+    LOCAL_RESULT_LIMIT,
     SearchIndex,
     frequentCommands,
     detectDirectOpen,
@@ -29,13 +30,8 @@ export const useSearchState = (
 
     const inputRef = useRef<HTMLInputElement>(null);
 
-    // alias_only の登録フォルダの項目は、そのフォルダの Alias を打ったときだけ探せる
-    const searchable = useMemo(() => commands.filter((c) => !c.scopedOnly), [commands]);
-    const index = useMemo(
-        () => createIndex(searchable, fuzzyThreshold),
-        [searchable, fuzzyThreshold],
-    );
-    // Local Path の Alias ごとの索引。打鍵のたびに作らないよう、コマンド一覧か閾値が変わったときに作る
+    const index = useMemo(() => createIndex(commands, fuzzyThreshold), [commands, fuzzyThreshold]);
+    // Local Path の入口の名前ごとの索引。打鍵のたびに作らないよう、コマンド一覧か閾値が変わったときに作る
     const scopeIndexes = useMemo(() => {
         const byAlias = new Map<string, Command[]>();
         for (const cmd of commands) {
@@ -59,8 +55,8 @@ export const useSearchState = (
     // Before anything is typed, the list is derived from the history rather than stored, so it is
     // current each time the window opens and when the history loads late
     const idleResults = useMemo(
-        () => (showFrequent ? frequentCommands(searchable, usage, maxResults) : []),
-        [showFrequent, searchable, usage, maxResults],
+        () => (showFrequent ? frequentCommands(commands, usage, maxResults) : []),
+        [showFrequent, commands, usage, maxResults],
     );
 
     const resetState = useCallback(() => {
@@ -91,7 +87,7 @@ export const useSearchState = (
                 // Still typing the alias keyword — fall through to search
             }
 
-            // Local Path の Alias は、そのフォルダの下だけを探す。引数を取る Command の Alias が先
+            // Local Path の入口の名前(Alias かフォルダ名)は、そのフォルダの下だけを全件から探す。引数を取る Command の Alias が先
             const scopeIndex = scopeIndexes.get(potentialAlias);
             if (scopeIndex && (parts.length > 1 || newQuery.endsWith(' '))) {
                 const keyword = trimmed.slice(potentialAlias.length).trim();
@@ -99,7 +95,14 @@ export const useSearchState = (
                 return { mode: 'search', results, selectedIndex: 0, scoped: true };
             }
 
-            const searchResults = searchIndex(index, newQuery, maxResults, usage);
+            const searchResults = searchIndex(
+                index,
+                newQuery,
+                maxResults,
+                usage,
+                undefined,
+                LOCAL_RESULT_LIMIT,
+            );
             const dynamicItem = detectDirectOpen(newQuery);
             if (dynamicItem) {
                 // What was typed is what Enter opens, so it leads the list

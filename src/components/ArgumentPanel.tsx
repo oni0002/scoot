@@ -35,10 +35,12 @@ export const ArgumentPanel: React.FC<ArgumentPanelProps> = ({ command, args, onC
     const missing = missingSlots(command.command, args).length > 0;
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-2">
             {/* One frame: the selected-row look, extended down to hold what the alias will do */}
             <div className={`rounded-lg ${SELECTED_ROW_CLASS}`}>
-                {/* Mouse convenience, like the row buttons: Ctrl+C is the keyboard path, named in the hint bar */}
+                {/* Mouse convenience, like the row buttons: Ctrl+C is the keyboard path, named in the hint bar.
+                    top-1.5 is off the spacing steps on purpose: it centers the 24px button on the
+                    36px first line, and the frame is taller than that line, so top-1/2 would not. */}
                 <div aria-hidden="true" className="absolute right-2 top-1.5 z-[1]">
                     <button
                         type="button"
@@ -48,7 +50,7 @@ export const ArgumentPanel: React.FC<ArgumentPanelProps> = ({ command, args, onC
                         title="Copy"
                         aria-label="Copy result"
                     >
-                        <LuCopy />
+                        <LuCopy size={14} />
                     </button>
                 </div>
                 <div className="flex items-center gap-2 p-2">
@@ -91,7 +93,7 @@ export const ArgumentPanel: React.FC<ArgumentPanelProps> = ({ command, args, onC
 
             {/* A missing argument is already visible as the {$n} chip, so it is only announced; a dropped
                 argument has no visual cue, so that one is written out. */}
-            <p role="status" className={missing ? 'sr-only' : 'px-2 text-xs min-h-4'}>
+            <p role="status" className={missing ? 'sr-only' : 'text-xs min-h-4'}>
                 {status}
             </p>
         </div>

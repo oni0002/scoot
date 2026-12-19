@@ -8,6 +8,11 @@ export const TauriAPI = {
         return await invoke<Command[]>('get_all_commands');
     },
 
+    /** Whether the last scan of the registered folders stopped at the cap. */
+    async getLocalPathsTruncated(): Promise<boolean> {
+        return await invoke<boolean>('get_local_paths_truncated');
+    },
+
     async addCommand(command: Command): Promise<string> {
         return await invoke('add_command', { command });
     },

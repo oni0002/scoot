@@ -11,10 +11,8 @@ export interface Command {
     runAsAdmin?: boolean;
     openWith?: string;
     openArgs?: string;
-    /** Local Path で、この項目を一覧にした登録フォルダの Alias(実行時のみ) */
+    /** Local Path で、この項目を一覧にした登録フォルダの入口の名前(Alias かフォルダ名。実行時のみ) */
     scopes?: string[];
-    /** 通常の検索には出さず、`scopes` の Alias からだけ探せる */
-    scopedOnly?: boolean;
 }
 
 /** How often and how recently a command was run, keyed by the `command` string (ids of external commands do not last). */
@@ -44,23 +42,22 @@ export interface MarkdownSettings {
     paths: string[];
 }
 
-/** 登録フォルダ1つと、その下のどこまで・何を一覧にするか。src-tauri/src/settings/domain.rs と揃える */
+/** 登録フォルダ1つ。src-tauri/src/settings/domain.rs と揃える */
 export interface LocalPathEntry {
     path: string;
-    depth: number;
-    /** ドットなし。`*` はすべてのファイル、空ならファイルなし */
-    extensions: string[];
-    includeFolders: boolean;
-    /** `<alias> <keyword>` でこのフォルダの下だけを探す。Command の Alias とは別の名前空間 */
+    /** `<alias> <keyword>` でこのフォルダの下だけを探す。Command の Alias とは別の名前空間。未設定ならフォルダ名 */
     alias?: string;
-    /** 通常の検索には出さない。`alias` が要る */
-    aliasOnly: boolean;
 }
 
 /** 登録フォルダの下のファイル・フォルダ(Local Path) */
 export interface LocalPathSettings {
     enabled: boolean;
     entries: LocalPathEntry[];
+    /** 登録フォルダから何階層下まで一覧にするか。全フォルダ共通 */
+    depth: number;
+    /** ドットなし。`*` はすべてのファイル、空ならファイルなし */
+    extensions: string[];
+    includeFolders: boolean;
     excludeNames: string[];
 }
 

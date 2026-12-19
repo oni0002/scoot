@@ -108,7 +108,7 @@ export const SearchResultItem = React.memo(
                     </div>
                 </div>
 
-                {/* Mouse convenience only: keyboard and screen-reader users have Ctrl+C/E/D/I,
+                {/* Mouse convenience only: keyboard and screen-reader users have Ctrl+C/O/E,
                     listed in the hint bar, so these controls stay out of the tab order and tree. */}
                 {showActions && (
                     <div
@@ -123,7 +123,7 @@ export const SearchResultItem = React.memo(
                             title="Copy"
                             aria-label={`Copy ${command.name}`}
                         >
-                            <LuCopy />
+                            <LuCopy size={14} />
                         </button>
                         {actions.length > 1 && (
                             <div
@@ -143,7 +143,7 @@ export const SearchResultItem = React.memo(
                                     aria-haspopup="menu"
                                     className="btn btn-ghost btn-xs btn-square p-1"
                                 >
-                                    <LuEllipsisVertical />
+                                    <LuEllipsisVertical size={14} />
                                 </div>
                                 <ul
                                     tabIndex={-1}
@@ -160,9 +160,6 @@ export const SearchResultItem = React.memo(
                                                 onClick={(e) => runMenuAction(action, e)}
                                             >
                                                 {ROW_ACTIONS[action].label}
-                                                <kbd className="kbd kbd-xs ml-auto">
-                                                    {ROW_ACTIONS[action].shortcut}
-                                                </kbd>
                                             </button>
                                         </li>
                                     ))}

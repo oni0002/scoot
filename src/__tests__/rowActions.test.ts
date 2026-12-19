@@ -91,4 +91,9 @@ describe('keyboard accelerators', () => {
             expect(ROW_ACTIONS[action].shortcut).toBe(`Ctrl+${key.toUpperCase()}`);
         }
     });
+
+    it('are the only shortcuts the actions advertise (Ctrl+C is handled apart)', () => {
+        const advertised = Object.values(ROW_ACTIONS).filter((a) => a.shortcut);
+        expect(advertised).toHaveLength(Object.keys(ROW_ACTION_BY_KEY).length + 1);
+    });
 });

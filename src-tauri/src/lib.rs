@@ -125,6 +125,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Command
             crate::commands::ipc::get_all_commands,
+            crate::commands::ipc::get_local_paths_truncated,
             crate::commands::ipc::add_command,
             crate::commands::ipc::update_command,
             crate::commands::ipc::delete_command,

@@ -33,7 +33,7 @@ export const Modal: React.FC<ModalProps> = ({ open, titleId, dialogRef, onClose,
 
     return (
         <dialog ref={dialogRef} className="modal" aria-labelledby={titleId}>
-            <div className="modal-box rounded-lg p-4 w-96 max-w-none">{children}</div>
+            <div className="modal-box rounded-lg p-3 w-96 max-w-none">{children}</div>
             <form method="dialog" className="modal-backdrop">
                 <button tabIndex={-1} aria-label="Close">
                     close

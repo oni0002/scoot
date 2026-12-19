@@ -53,7 +53,7 @@ export const QuickGuide: React.FC<{ aliasExample?: string }> = ({ aliasExample }
                     <path key={d} d={d} fill="currentColor" />
                 ))}
             </svg>
-            <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm">
+            <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-sm">
                 {rows.map(([label, body]) => (
                     <React.Fragment key={label}>
                         <dt className="text-right">{label}</dt>
@@ -69,7 +69,7 @@ export const QuickGuide: React.FC<{ aliasExample?: string }> = ({ aliasExample }
 export const NoResults: React.FC<{ query: string }> = ({ query }) => (
     <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted h-full select-none">
         <p>No commands found for &quot;{query}&quot;</p>
-        <p className="flex items-center gap-1.5 text-xs">
+        <p className="flex items-center gap-2 text-xs">
             <kbd className="kbd kbd-xs">Esc</kbd> clears the search. To add one, use{' '}
             <span aria-hidden="true">⋮</span>
             <span className="sr-only">the More actions menu</span> › Add Command.

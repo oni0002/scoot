@@ -90,12 +90,17 @@ impl Default for MarkdownSettings {
     }
 }
 
-/// Local Path の設定。登録フォルダごとの一覧の仕方と、全フォルダに共通の除外名
+/// Local Path の設定。登録フォルダの一覧と、全フォルダに共通の一覧の仕方
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LocalPathSettings {
     pub enabled: bool,
     pub entries: Vec<LocalPathEntry>,
+    /// 登録フォルダから何階層下まで一覧にするか。1 はフォルダ直下だけ
+    pub depth: usize,
+    /// ドットなしの拡張子(大文字小文字は区別しない)。`*` はすべてのファイル、空ならファイルは出さない
+    pub extensions: Vec<String>,
+    pub include_folders: bool,
     /// 中身ごと飛ばすファイル・フォルダの名前(大文字小文字は区別しない)
     pub exclude_names: Vec<String>,
 }
@@ -105,40 +110,25 @@ impl Default for LocalPathSettings {
         Self {
             enabled: false,
             entries: Vec::new(),
+            depth: 3,
+            // 通常の検索に出る件数は絞られるので、既定はすべて一覧にして、絞りたい人だけが書く
+            extensions: vec!["*".to_string()],
+            include_folders: true,
             exclude_names: vec!["node_modules".to_string(), "target".to_string()],
         }
     }
 }
 
-/// 登録フォルダ1つと、その下のどこまで・何を一覧にするか
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// 登録フォルダ1つ
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LocalPathEntry {
     /// `~` と `%VAR%` は読み込み時に展開する
     pub path: String,
-    /// 登録フォルダから何階層下まで一覧にするか。1 はフォルダ直下だけ
-    pub depth: usize,
-    /// ドットなしの拡張子(大文字小文字は区別しない)。`*` はすべてのファイル、空ならファイルは出さない
-    pub extensions: Vec<String>,
-    pub include_folders: bool,
-    /// `<alias> <keyword>` でこのフォルダの下だけを検索する。Command の Alias とは別の名前空間
+    /// `<alias> <keyword>` でこのフォルダの下だけを検索する。Command の Alias とは別の名前空間。
+    /// 未設定ならフォルダ名(小文字・英数字のみ)が入口になる
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
-    /// 通常の検索には出さず、`alias` を打ったときだけ探せる(`alias` が要る)
-    pub alias_only: bool,
-}
-
-impl Default for LocalPathEntry {
-    fn default() -> Self {
-        Self {
-            path: String::new(),
-            depth: 3,
-            extensions: Vec::new(),
-            include_folders: true,
-            alias: None,
-            alias_only: false,
-        }
-    }
 }
 
 /// BookmarkSettings default values
@@ -222,38 +212,29 @@ impl Settings {
                 MAX_RELOAD_INTERVAL_MINUTES, self.reload_interval_minutes
             ));
         }
+        if !(1..=MAX_LOCAL_PATH_DEPTH).contains(&self.local_paths.depth) {
+            return fail(format!(
+                "localPaths.depth must be between 1 and {} (got {}).",
+                MAX_LOCAL_PATH_DEPTH, self.local_paths.depth
+            ));
+        }
         for (i, entry) in self.local_paths.entries.iter().enumerate() {
             if entry.path.trim().is_empty() {
                 return fail(format!("localPaths.entries[{}].path must not be empty.", i));
             }
-            if !(1..=MAX_LOCAL_PATH_DEPTH).contains(&entry.depth) {
-                return fail(format!(
-                    "localPaths.entries[{}].depth must be between 1 and {} (got {}).",
-                    i, MAX_LOCAL_PATH_DEPTH, entry.depth
-                ));
-            }
-            match &entry.alias {
-                Some(alias) => {
-                    crate::commands::domain::validate_alias(alias)?;
-                    let first = self
-                        .local_paths
-                        .entries
-                        .iter()
-                        .position(|e| e.alias.as_deref() == Some(alias.as_str()));
-                    if first != Some(i) {
-                        return fail(format!(
-                            "localPaths.entries[{}].alias '{}' is already used by another path.",
-                            i, alias
-                        ));
-                    }
-                }
-                None if entry.alias_only => {
+            if let Some(alias) = &entry.alias {
+                crate::commands::domain::validate_alias(alias)?;
+                let first = self
+                    .local_paths
+                    .entries
+                    .iter()
+                    .position(|e| e.alias.as_deref() == Some(alias.as_str()));
+                if first != Some(i) {
                     return fail(format!(
-                        "localPaths.entries[{}].aliasOnly needs an alias.",
-                        i
+                        "localPaths.entries[{}].alias '{}' is already used by another path.",
+                        i, alias
                     ));
                 }
-                None => {}
             }
         }
         if !THEMES.contains(&self.theme.as_str()) {
@@ -384,13 +365,16 @@ mod tests {
     }
 
     #[test]
-    fn local_paths_are_off_by_default_and_skip_the_usual_build_folders() {
+    fn local_paths_are_off_by_default_and_list_everything_a_few_levels_down() {
         let local = parse("{}").unwrap().local_paths;
         assert!(!local.enabled);
         assert!(local.entries.is_empty());
+        assert_eq!(local.depth, 3);
+        assert_eq!(local.extensions, ["*"]);
+        assert!(local.include_folders);
         assert_eq!(local.exclude_names, ["node_modules", "target"]);
 
-        let local = parse(r#"{"localPaths": {"enabled": true, "entries": [{"path": "~/Projects", "depth": 2, "extensions": ["md", "*"], "includeFolders": false}], "excludeNames": []}}"#)
+        let local = parse(r#"{"localPaths": {"enabled": true, "entries": [{"path": "~/Projects"}], "depth": 2, "extensions": ["md"], "includeFolders": false, "excludeNames": []}}"#)
             .unwrap()
             .local_paths;
         assert!(local.enabled);
@@ -398,61 +382,49 @@ mod tests {
             local.entries,
             [LocalPathEntry {
                 path: "~/Projects".to_string(),
-                depth: 2,
-                extensions: vec!["md".to_string(), "*".to_string()],
-                include_folders: false,
                 alias: None,
-                alias_only: false,
             }]
         );
+        assert_eq!(local.depth, 2);
+        assert_eq!(local.extensions, ["md"]);
+        assert!(!local.include_folders);
         assert!(local.exclude_names.is_empty());
     }
 
     #[test]
-    fn a_local_path_entry_may_give_only_its_path() {
-        let local = parse(r#"{"localPaths": {"entries": [{"path": "C:\\Docs"}]}}"#)
-            .unwrap()
-            .local_paths;
-        assert_eq!(local.entries.len(), 1);
-        assert_eq!(local.entries[0].path, r"C:\Docs");
-        assert_eq!(local.entries[0].depth, 3);
-        assert!(local.entries[0].extensions.is_empty());
-        assert!(local.entries[0].include_folders);
-    }
-
-    #[test]
-    fn the_old_single_rule_shape_still_loads_with_no_entries() {
-        // 未リリースの旧形式(全フォルダ共通の paths/depth/extensions/includeFolders)。移行はせず、
-        // 古いキーは読み飛ばして他の設定は生かす
-        let settings = parse(r#"{"maxResults": 7, "localPaths": {"enabled": true, "paths": ["C:\\Projects"], "depth": 2, "extensions": ["md"], "includeFolders": false, "excludeNames": ["dist"]}}"#)
+    fn the_old_per_folder_rules_are_ignored_and_the_rest_still_loads() {
+        // 登録フォルダごとの depth / extensions / includeFolders と、更に古い paths は読み飛ばす
+        let settings = parse(r#"{"maxResults": 7, "localPaths": {"enabled": true, "paths": ["C:\\Old"], "entries": [{"path": "C:\\Projects", "depth": 9, "extensions": ["md"], "includeFolders": false, "aliasOnly": true}], "excludeNames": ["dist"]}}"#)
             .unwrap();
         assert_eq!(settings.max_results, 7);
-        assert!(settings.local_paths.enabled);
-        assert!(settings.local_paths.entries.is_empty());
-        assert_eq!(settings.local_paths.exclude_names, ["dist"]);
+        let local = settings.local_paths;
+        assert_eq!(local.entries.len(), 1);
+        assert_eq!(local.entries[0].path, r"C:\Projects");
+        assert_eq!(local.depth, 3);
+        assert_eq!(local.extensions, ["*"]);
+        assert_eq!(local.exclude_names, ["dist"]);
     }
 
     #[test]
-    fn local_path_entries_need_a_path_and_a_depth_within_range() {
-        let entry = |json: &str| parse(&format!(r#"{{"localPaths": {{"entries": [{json}]}}}}"#));
-        assert!(entry(r#"{"path": "C:\\a", "depth": 1}"#).is_ok());
-        assert!(entry(r#"{"path": "C:\\a", "depth": 10}"#).is_ok());
-        assert!(entry(r#"{"path": "C:\\a", "depth": 0}"#).is_err());
-        assert!(entry(r#"{"path": "C:\\a", "depth": 11}"#).is_err());
-        assert!(entry(r#"{"path": "C:\\a", "depth": -1}"#).is_err());
-        assert!(entry(r#"{"path": " "}"#).is_err());
-        assert!(entry(r#"{"depth": 2}"#).is_err());
+    fn local_paths_need_a_path_and_a_depth_within_range() {
+        let local = |json: &str| parse(&format!(r#"{{"localPaths": {{{json}}}}}"#));
+        assert!(local(r#""depth": 1"#).is_ok());
+        assert!(local(r#""depth": 10"#).is_ok());
+        assert!(local(r#""depth": 0"#).is_err());
+        assert!(local(r#""depth": 11"#).is_err());
+        assert!(local(r#""depth": -1"#).is_err());
+        assert!(local(r#""entries": [{"path": "C:\\a"}]"#).is_ok());
+        assert!(local(r#""entries": [{"path": " "}]"#).is_err());
+        assert!(local(r#""entries": [{"alias": "pj"}]"#).is_err());
     }
 
     #[test]
-    fn a_local_path_alias_is_well_formed_unique_and_required_by_alias_only() {
+    fn a_local_path_alias_is_well_formed_and_unique() {
         let entries = |json: &str| parse(&format!(r#"{{"localPaths": {{"entries": [{json}]}}}}"#));
         let path = |alias: &str| format!(r#"{{"path": "C:\\a", "alias": "{alias}"}}"#);
         assert!(entries(&path("pj")).is_ok());
         assert!(entries(&path("has space")).is_err());
         assert!(entries(&path("")).is_err());
-        assert!(entries(r#"{"path": "C:\\a", "aliasOnly": true}"#).is_err());
-        assert!(entries(r#"{"path": "C:\\a", "alias": "pj", "aliasOnly": true}"#).is_ok());
         assert!(entries(&format!("{},{}", path("pj"), path("pj"))).is_err());
         assert!(entries(&format!("{},{}", path("pj"), path("nt"))).is_ok());
     }
