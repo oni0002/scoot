@@ -93,7 +93,7 @@ Scoot lists at most 10000 files and folders across all directories, shallowest f
 
 The `settings.json` and `commands.json` files are stored in the same directory as the `.exe` file. So is `usage.json`, the run history that nudges frequently and recently used commands up in search results; turn it off or clear it under Settings > General.
 
-Up to 0.2.x the settings file was called `config.json`. The first start of a newer version renames it to `settings.json`; if both exist, `settings.json` is used. Going back to an older version creates a fresh `config.json`, so copy your values over by hand.
+Up to 0.2.x the settings file was called `config.json`. From 0.4.0 it is no longer read, so rename it to `settings.json` by hand when coming from 0.2.x.
 
 ## User Custom Commands
 

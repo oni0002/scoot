@@ -66,7 +66,7 @@ pub fn run() {
 
             // settings.json watcher
             let settings_file_watcher =
-                FileWatcher::new(&settings_store.watched_paths(), app.handle().clone())
+                FileWatcher::new(&[settings_store.settings_path()], app.handle().clone())
                     .map_err(|e| {
                         log::warn!(
                             "Edits to settings.json will only be picked up by the next Reload: {}",

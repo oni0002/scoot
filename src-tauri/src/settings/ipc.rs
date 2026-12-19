@@ -169,7 +169,7 @@ pub async fn set_external_alias(
 pub async fn open_config_json(app_handle: tauri::AppHandle) -> Result<(), crate::error::AppError> {
     if let Some(state) = app_handle.try_state::<crate::state::SettingsState>() {
         let _ = state.settings_store.load().await; // creates file with defaults if absent
-        let settings_path = state.settings_store.file_in_use().to_string();
+        let settings_path = state.settings_store.settings_path().to_string();
         crate::os::open_path(&app_handle, &settings_path)?;
     }
     Ok(())
